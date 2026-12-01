@@ -69,7 +69,7 @@ test("cancel stops the job and leaves no partial file", async ({ page, browserNa
   test.setTimeout(120_000);
   await setUp(page, browserName, "60");
   await page.getByLabel("Start for track 1").fill("0");
-  await page.getByLabel("Video profile").selectOption({ label: "Landscape 1920 × 1080" });
+  await page.getByLabel("Video profile").selectOption({ label: "YouTube · 1920 × 1080" });
   await page.getByRole("button", { name: "Generate Video" }).click();
   await expect(page.getByTestId("progress-status")).toHaveText(/Rendering drop-30s-stereo\.wav/, { timeout: 60_000 });
   // Inputs are locked while the job runs (a changed source would mismatch the job's History record).
@@ -147,7 +147,7 @@ for (const [clip, seconds, sound] of [
     await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
     await (await chooser).setFiles(media(clip));
     await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
-    await page.getByLabel("Video profile").selectOption({ label: "Square 1080 × 1080" });
+    await page.getByLabel("Video profile").selectOption({ label: "Instagram Post · 1080 × 1080" });
     await page.getByLabel("VHS", { exact: true }).check();
     if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
     const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
@@ -162,5 +162,43 @@ for (const [clip, seconds, sound] of [
     else expect(info.audio).toBeNull();
     const [record] = await historyRecords(page);
     expect(record).toMatchObject({ tool: "promo", source: null, cover: { name: clip }, tracks: [] });
+  });
+}
+
+for (const framing of ["fit", "fill"] as const) {
+  test(`framing ${framing}: a landscape video in the vertical profile`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    if (browserName === "chromium") await mockFolderPicker(page);
+    await page.goto("/#/video-creator");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+    await (await chooser).setFiles(media("clip-320x240.webm"));
+    await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
+    await page.getByLabel("Bass-reactive Blur", { exact: true }).uncheck();
+    // A background no clip frame matches.
+    await page.locator("input[type=color]").fill("#ff00ff");
+    await page.getByLabel("Video profile").selectOption({ label: "Reels / TikTok / Shorts · 1080 × 1920" });
+    await page.getByLabel("Framing").selectOption(framing);
+    if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
+    const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
+    await page.getByRole("button", { name: "Generate Video" }).click();
+    await expect(page.getByTestId("progress-status")).toHaveText("Finished 1 video", { timeout: 90_000 });
+    const name = "clip-320x240 - Promo Snippet.mp4";
+    const buffer = browserName === "chromium" ? Buffer.from(await opfsFile(page, name), "base64") : readFileSync(await (await download)!.path());
+    // Read the result with the app's own decoder (its thumbnail of the first frame): Linux
+    // WebKit loads no frame into a <video>, and Chromium's is black until it plays.
+    const again = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+    await (await again).setFiles({ name: "result.mp4", mimeType: "video/mp4", buffer });
+    await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
+    const [r, g, b] = await page.getByAltText("Preview of result.mp4").evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const ctx = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }).getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return [...ctx.getImageData(Math.floor(img.naturalWidth / 2), 5, 1, 1).data];
+    });
+    expect(r! + g! + b!).toBeGreaterThan(60); // A real frame, not a black one.
+    expect(r! > 200 && g! < 80 && b! > 200).toBe(framing === "fit");
+    expect((await historyRecords(page))[0]).toMatchObject({ framing, profile: [1080, 1920] });
   });
 }

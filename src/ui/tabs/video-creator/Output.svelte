@@ -2,6 +2,7 @@
   import {
     AUDIO_BITRATES,
     durationSummary,
+    FRAMINGS,
     jobSummary,
     MAX_FPS,
     MIN_FPS,
@@ -33,6 +34,16 @@
     <select id="video-profile" class="input" {disabled} bind:value={vc.profile}>
       {#each PROFILES as profile, i (profile.label)}
         <option value={i}>{profile.label}</option>
+      {/each}
+    </select>
+  </div>
+
+  <label class="label" for="framing">Framing</label>
+  <div class="field">
+    <!-- At the visual's native size there is nothing to fit. -->
+    <select id="framing" class="input" disabled={disabled || !PROFILES[vc.profile]?.size} bind:value={vc.framing}>
+      {#each FRAMINGS as framing (framing.value)}
+        <option value={framing.value}>{framing.label}</option>
       {/each}
     </select>
   </div>

@@ -51,7 +51,8 @@ Sections 4–6 show a quiet status: the enabled effect chain, the background (+ 
 1. **Preview** (see [Live preview](#live-preview-new)).
 2. **Export**
    - **Export folder** + status (see [10](10-file-io-and-naming.md)).
-   - **Video profile**: Visual native | Vertical 1080 × 1920 | Square 1080 × 1080 | Landscape 1920 × 1080.
+   - **Video profile**: Visual native | Reels / TikTok / Shorts · 1080 × 1920 | Instagram Post · 1080 × 1080 | YouTube · 1920 × 1080. **Deviation from desktop**: desktop names them Vertical, Square and Landscape; the sizes are the same.
+   - **Framing** (web only, **deviation from desktop**, which always fits): **`Fit: show everything, add bars` (default)** | `Fill: zoom in, crop the edges`. Enabled with a profile only; Visual native has nothing to fit.
    - **Frame rate**: 12–60, default 24.
    - **Quality**: see [Output and encoding](#output-and-encoding). Replaces desktop "Quality (CRF)" + "Encoding speed".
    - **Audio bitrate**: 128k | 192k | 256k | **320k**.
@@ -149,7 +150,7 @@ Port of `render_track`. Runs in the job Worker.
 5. **Visual**
    - **Canvas size**: the profile size. For *Visual native*, the visual's size **rounded down to even** width and height (H.264 4:2:0 needs even dimensions; at most one edge pixel is cropped).
    - **Background**: `buildBackgroundFrame(canvas, background)`.
-   - **Image**: for a profile, **contain-fit** (Lanczos) centred on the background frame. Native: crop to even.
+   - **Image**: for a profile, **contain-fit** (Lanczos) centred on the background frame. With Framing *Fill*, cover-fit instead (Lanczos, like an image background): no background shows and the overflow is cropped evenly. Native: crop to even.
    - **Video**: frame at `t mod videoDuration` (looping), fitted the same way. A visual with no duration fails with `{name} contains no usable video.`
    - **Overlay**: only if enabled and an image is set: `loadOverlayImage(file, canvas)`.
 6. **Per frame** at `t = i / fps`: check cancel → visual frame → `applyEffectChain(frame, t, effects, background, envelope?[min(floor(t·fps), len−1)], overlay?)` → video fade.
@@ -220,7 +221,7 @@ Saved when generation starts. Restored on load. Removed by **Clear**.
 | `promo/video_fade`, `promo/audio_fade`, `promo/mute_original_video_audio` | bool |
 | `promo/effects_state` | effects JSON (schema in [11](11-data-model-and-persistence.md#effects-state)) |
 
-**Clear** resets: paths (export folder → Settings default), effects (default order and values), video fade off, audio fade on, mute on, profile Visual native, fps 24, quality default, bitrate 320k, progress hidden.
+**Clear** resets: paths (export folder → Settings default), effects (default order and values), video fade off, audio fade on, mute on, profile Visual native, framing Fit, fps 24, quality default, bitrate 320k, progress hidden.
 
 ## History record (on success)
 
@@ -243,4 +244,4 @@ Saved when generation starts. Restored on load. Removed by **Clear**.
 }
 ```
 
-`profile` is `null` for Visual native. Web additions (optional): `quality`, `audio_bitrate`.
+`profile` is `null` for Visual native. Web additions (optional): `framing` (`"fit"` / `"fill"`; missing = fit), `quality`, `audio_bitrate`.

@@ -30,7 +30,7 @@ import { AudioDecodeError, decodeAudio, type PcmAudio } from "../media/audio-dec
 import { CancelledError } from "./cancel";
 import { safeFilename, type ConflictPolicy } from "../naming";
 import { formatTemplate, PROMO_TEMPLATE_ERROR } from "../template";
-import { canvasSize, videoBitrate, type Quality, type Size } from "../video-creator";
+import { canvasSize, videoBitrate, type Framing, type Quality, type Size } from "../video-creator";
 import type { OutputRef, OutputSink } from "../../io/sink";
 
 export type PromoTrack = { file: File; start: number; duration: number };
@@ -43,6 +43,8 @@ export type PromoJob = {
   backgroundImage: Image8 | null;
   overlayImage: Image8 | null;
   profile: Size | null;
+  /** With a profile: contain on the background, or cover the frame. */
+  framing: Framing;
   fps: number;
   quality: Quality;
   audioBitrate: number;
@@ -174,7 +176,7 @@ async function renderTrack(
   const bg = job.effects.background;
   const background = buildBackgroundFrame(size[0], size[1], bg.color, bg.mode === "image" ? job.backgroundImage : null);
   const overlay = job.effects.overlay.enabled && job.overlayImage ? fitOverlayFrame(rgba(job.overlayImage), size[0], size[1]) : null;
-  const stillFrame = job.visual.image ? fitVisualFrame(job.visual.image, job.profile, background) : null;
+  const stillFrame = job.visual.image ? fitVisualFrame(job.visual.image, job.profile, background, job.framing === "fill") : null;
 
   // 7. Audio: music (faded) + optionally the looped original video sound; resampled like moviepy.
   const bitrate = videoBitrate(size, job.fps, job.quality);
@@ -212,7 +214,7 @@ async function renderTrack(
   if (audioSource) output.addAudioTrack(audioSource);
   const frameCount = frameCountFor(actualDuration, job.fps);
   const times = Array.from({ length: frameCount }, (_, i) => i / job.fps);
-  const visual = job.visual.image ? null : await openVideoFrames(job.visual.file, size, job.profile, background, times);
+  const visual = job.visual.image ? null : await openVideoFrames(job.visual.file, size, job.profile, job.framing, background, times);
   try {
     await output.start();
     if (music && audioChoice && audioSource) {
@@ -280,10 +282,10 @@ async function videoDuration(file: File): Promise<number> {
 }
 
 /**
- * Frames of a video visual at `t mod duration`, fitted to the canvas. Contain-fit uses the
+ * Frames of a video visual at `t mod duration`, fitted to the canvas. Fitting uses the
  * GPU/2D scaler rather than Pillow per frame (a documented, visual-only deviation).
  */
-async function openVideoFrames(file: File, size: Size, profile: Size | null, background: Image8, times: number[]) {
+async function openVideoFrames(file: File, size: Size, profile: Size | null, framing: Framing, background: Image8, times: number[]) {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack();
   const duration = await input.computeDuration();
@@ -293,13 +295,15 @@ async function openVideoFrames(file: File, size: Size, profile: Size | null, bac
   }
   const [w, h] = size;
   let box: [number, number, number, number] = [0, 0, track.displayWidth, track.displayHeight];
-  if (profile) {
+  const fill = profile !== null && framing === "fill";
+  if (fill) box = [0, 0, w, h];
+  else if (profile) {
     const scale = Math.min(w / track.displayWidth, h / track.displayHeight);
     const cw = Math.max(1, Math.round(track.displayWidth * scale));
     const ch = Math.max(1, Math.round(track.displayHeight * scale));
     box = [Math.floor((w - cw) / 2), Math.floor((h - ch) / 2), cw, ch];
   }
-  const sink = new CanvasSink(track, { width: box[2], height: box[3], fit: "fill", poolSize: 2 });
+  const sink = new CanvasSink(track, { width: box[2], height: box[3], fit: fill ? "cover" : "fill", poolSize: 2 });
   const composite = new OffscreenCanvas(w, h).getContext("2d")!;
   const bg = new ImageData(w, h);
   for (let p = 0; p < w * h; p++) {

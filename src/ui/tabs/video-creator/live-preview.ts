@@ -19,6 +19,8 @@ export type PreviewScene = {
   size: Size;
   /** Profile output: contain-fit on the background. Native: the visual fills the canvas. */
   fitted: boolean;
+  /** With `fitted`: cover the canvas instead of containing the visual in it. */
+  fill: boolean;
   backgroundColor: Rgb;
   backgroundImage: Image8 | null;
   overlay: Image8 | null;
@@ -59,8 +61,12 @@ const readImage8 = (ctx: OffscreenCanvasRenderingContext2D, channels: 3 | 4): Im
 };
 
 /** `ImageOps.contain` box (rounded like Pillow) centred in `size`. */
-function containBox(src: { width: number; height: number }, [w, h]: Size): [number, number, number, number] {
-  const scale = Math.min(w / src.width, h / src.height);
+const containBox = (src: { width: number; height: number }, size: Size) => centredBox(src, size, Math.min);
+/** The centred box that covers `size`; it overflows the canvas, which crops it. */
+const coverBox = (src: { width: number; height: number }, size: Size) => centredBox(src, size, Math.max);
+
+function centredBox(src: { width: number; height: number }, [w, h]: Size, pick: (a: number, b: number) => number): [number, number, number, number] {
+  const scale = pick(w / src.width, h / src.height);
   const cw = Math.max(1, Math.round(src.width * scale));
   const ch = Math.max(1, Math.round(src.height * scale));
   return [Math.floor((w - cw) / 2), Math.floor((h - ch) / 2), cw, ch];
@@ -148,13 +154,13 @@ export class LivePreview {
     let box: [number, number, number, number] = [0, 0, w, h];
     if (scene.visual.kind === "image") {
       still = await createImageBitmap(scene.visual.file, { imageOrientation: "none" as ImageOrientation });
-      if (scene.fitted) box = containBox(still, [w, h]);
+      if (scene.fitted) box = (scene.fill ? coverBox : containBox)(still, [w, h]);
     } else {
       input = new Input({ source: new BlobSource(scene.visual.file), formats: ALL_FORMATS });
       const track = await input.getPrimaryVideoTrack();
       if (!track) throw new Error("No video track");
-      if (scene.fitted) box = containBox({ width: track.displayWidth, height: track.displayHeight }, [w, h]);
-      sink = new CanvasSink(track, { width: box[2], height: box[3], fit: "fill", poolSize: 2 });
+      if (scene.fitted && !scene.fill) box = containBox({ width: track.displayWidth, height: track.displayHeight }, [w, h]);
+      sink = new CanvasSink(track, { width: box[2], height: box[3], fit: scene.fitted && scene.fill ? "cover" : "fill", poolSize: 2 });
     }
     if (token !== this.sceneToken) {
       still?.close();

@@ -61,6 +61,7 @@
     return {
       size,
       fitted: profile !== null,
+      fill: vc.framing === "fill",
       backgroundColor: [...bg.color],
       backgroundImage: bg.mode === "image" ? vc.layers.background.image : null,
       overlay: vc.layers.overlay.image,

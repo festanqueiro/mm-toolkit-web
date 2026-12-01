@@ -24,6 +24,7 @@ import {
   QUALITIES,
   usesOriginalSound,
   type AudioBitrate,
+  type Framing,
   type Quality,
   type TrackRow,
 } from "../../../engine/video-creator";
@@ -73,6 +74,7 @@ class VideoCreatorState {
   // Output.
   readonly folder = new OutputFolder("mm-promo-export");
   profile = $state(OUTPUT_DEFAULTS.profile);
+  framing = $state<Framing>(OUTPUT_DEFAULTS.framing);
   fps = $state(OUTPUT_DEFAULTS.fps);
   quality = $state<Quality>(OUTPUT_DEFAULTS.quality);
   audioBitrate = $state<AudioBitrate>(OUTPUT_DEFAULTS.audioBitrate);
@@ -193,6 +195,7 @@ class VideoCreatorState {
     if (Number.isInteger(fps) && fps >= MIN_FPS && fps <= MAX_FPS) this.fps = fps;
     const size = Array.isArray(record.profile) ? (record.profile as number[]).join("x") : null;
     this.profile = Math.max(0, PROFILES.findIndex((p) => (p.size ? p.size.join("x") : null) === size));
+    this.framing = record.framing === "fill" ? "fill" : "fit";
     if (QUALITIES.some((q) => q.value === record.quality)) this.quality = record.quality as Quality;
     if ((AUDIO_BITRATES as readonly unknown[]).includes(record.audio_bitrate)) this.audioBitrate = record.audio_bitrate as AudioBitrate;
     if (isFolderRef(record.output)) void this.folder.set(record.output);
@@ -358,6 +361,7 @@ class VideoCreatorState {
         backgroundImage: this.layers.background.image,
         overlayImage: this.layers.overlay.image,
         profile: PROFILES[this.profile]?.size ?? null,
+        framing: this.framing,
         fps: this.fps,
         quality: this.quality,
         audioBitrate: parseInt(this.audioBitrate, 10) * 1000,
@@ -427,6 +431,7 @@ class VideoCreatorState {
       tracks: this.rows.map((row, i) => ({ path: ref(this.filesByKey.get(row.key)), start: options[i]!.start, duration: options[i]!.duration })),
       fps: this.fps,
       profile: PROFILES[this.profile]?.size ?? null,
+      framing: this.framing,
       quality: this.quality,
       audio_bitrate: this.audioBitrate,
       outputs: historyOutputs(outputs),
@@ -466,6 +471,7 @@ class VideoCreatorState {
     this.audioFade = this.muteOriginal = true;
     void this.folder.set(app.settings["general/default_output"]);
     this.profile = OUTPUT_DEFAULTS.profile;
+    this.framing = OUTPUT_DEFAULTS.framing;
     this.fps = OUTPUT_DEFAULTS.fps;
     this.quality = OUTPUT_DEFAULTS.quality;
     this.audioBitrate = OUTPUT_DEFAULTS.audioBitrate;

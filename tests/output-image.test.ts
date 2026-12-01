@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { decode, encode } from "fast-png";
 import { describe, expect, it } from "vitest";
+import { fitVisualFrame } from "../src/engine/effects/cpu/effects";
+import { solidImage } from "../src/engine/effects/cpu/image";
 import { canvasSize, hexColor, parseHexColor, previewSize, PROFILES, QUALITIES, videoBitrate } from "../src/engine/video-creator";
 import { decodeImage } from "../src/io/image-decode";
 import { goldenFile } from "./golden";
 
 describe("output options", () => {
   it("profiles in desktop order", () => {
-    expect(PROFILES.map((p) => p.label)).toEqual(["Visual native", "Vertical 1080 × 1920", "Square 1080 × 1080", "Landscape 1920 × 1080"]);
+    expect(PROFILES.map((p) => p.label)).toEqual(["Visual native", "Reels / TikTok / Shorts · 1080 × 1920", "Instagram Post · 1080 × 1080", "YouTube · 1920 × 1080"]);
   });
 
   it("canvas: profile size, or native rounded down to even", () => {
@@ -57,5 +59,30 @@ describe("decodeImage (PNG path, Pillow convert semantics)", () => {
 
   it("rejects bytes that aren't an image", async () => {
     await expect(decodeImage(file(new TextEncoder().encode("not an image")))).rejects.toThrow();
+  });
+});
+
+describe("framing (fitVisualFrame)", () => {
+  // 4×2: left half red, right half blue.
+  const visual = { width: 4, height: 2, channels: 3 as const, data: Uint8Array.from([0, 1].flatMap(() => [255, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 255])) };
+  const background = solidImage(8, 16, [1, 2, 3]);
+  const pixel = (image: { width: number; data: Uint8Array }, x: number, y: number) => [...image.data.subarray((y * image.width + x) * 3, (y * image.width + x) * 3 + 3)];
+
+  it("fit keeps the whole visual, with background around it", () => {
+    const out = fitVisualFrame(visual, [8, 16], background);
+    expect(pixel(out, 4, 0)).toEqual([1, 2, 3]);
+    expect(pixel(out, 0, 8)[0]).toBeGreaterThan(200);
+    expect(pixel(out, 7, 8)[2]).toBeGreaterThan(200);
+  });
+
+  it("fill covers the frame around the visual's centre", () => {
+    const out = fitVisualFrame(visual, [8, 16], background, true);
+    expect([out.width, out.height]).toEqual([8, 16]);
+    for (const y of [0, 15]) {
+      const left = pixel(out, 0, y);
+      const right = pixel(out, 7, y);
+      expect(left[0]).toBeGreaterThan(left[2]!);
+      expect(right[2]).toBeGreaterThan(right[0]!);
+    }
   });
 });
