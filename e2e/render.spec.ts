@@ -182,29 +182,23 @@ for (const framing of ["fit", "fill"] as const) {
     if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
     const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
     await page.getByRole("button", { name: "Generate Video" }).click();
-    await download;
     await expect(page.getByTestId("progress-status")).toHaveText("Finished 1 video", { timeout: 90_000 });
-    // The finished file, read back from the Results player.
-    const video = page.getByRole("list", { name: "Results" }).locator("video");
-    const top = () =>
-      video.evaluate(async (el: HTMLVideoElement) => {
-        // Chromium paints nothing until the element has played or sought.
-        el.muted = true;
-        el.preload = "auto";
-        if (el.readyState < 2) return "no frame";
-        if (el.currentTime === 0) {
-          await new Promise((resolve) => {
-            el.onseeked = resolve;
-            el.currentTime = 0.5;
-          });
-        }
-        const ctx = Object.assign(document.createElement("canvas"), { width: el.videoWidth, height: el.videoHeight }).getContext("2d")!;
-        ctx.drawImage(el, 0, 0);
-        const [r, g, b] = ctx.getImageData(el.videoWidth / 2, 100, 1, 1).data;
-        if (!r && !g && !b) return "no frame";
-        return r! > 200 && g! < 60 && b! > 200 ? "background" : "visual";
-      });
-    await expect.poll(top, { timeout: 15_000 }).toBe(framing === "fit" ? "background" : "visual");
+    const name = "clip-320x240 - Promo Snippet.mp4";
+    const buffer = browserName === "chromium" ? Buffer.from(await opfsFile(page, name), "base64") : readFileSync(await (await download)!.path());
+    // Read the result with the app's own decoder (its thumbnail of the first frame): Linux
+    // WebKit loads no frame into a <video>, and Chromium's is black until it plays.
+    const again = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+    await (await again).setFiles({ name: "result.mp4", mimeType: "video/mp4", buffer });
+    await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
+    const [r, g, b] = await page.getByAltText("Preview of result.mp4").evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      const ctx = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }).getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return [...ctx.getImageData(Math.floor(img.naturalWidth / 2), 5, 1, 1).data];
+    });
+    expect(r! + g! + b!).toBeGreaterThan(60); // A real frame, not a black one.
+    expect(r! > 200 && g! < 80 && b! > 200).toBe(framing === "fit");
     expect((await historyRecords(page))[0]).toMatchObject({ framing, profile: [1080, 1920] });
   });
 }
