@@ -11,7 +11,7 @@ Port of `ui/history_tab.py` and the history parts of `main_window.py`. Desktop s
 
 ## Layout
 
-**Left**: job list. Each item reads `{created}  •  {Video Creator|Media Cutter|Media Converter}  •  {source name or "Unknown input"}`. Actions: **Clear History** · stretch · **Show Output Folder** · **Load Job**. Actions are disabled when the list is empty.
+**Left**: job list. Each item reads `{created}  •  {Video Creator|Media Cutter|Media Converter}  •  {source name or "Unknown input"}`. A Video Creator job without audio is named by its video (web only, [04](04-video-creator.md#without-audio-web-only)). Actions: **Clear History** · stretch · **Show Output Folder** · **Load Job**. Actions are disabled when the list is empty.
 
 **Right**: "Rendered files" list (max ~110 px tall) · preview surface (video only) · transport (▶, seek, time) · status line.
 

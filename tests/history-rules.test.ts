@@ -7,6 +7,7 @@ describe("History rules", () => {
       "2026-10-02T14:03:11  •  Video Creator  •  Set",
     );
     expect(historyItemLabel({ created: "2026-10-02T14:03:11", tool: "clips", source: null })).toBe("2026-10-02T14:03:11  •  Media Cutter  •  Unknown input");
+    expect(historyItemLabel({ created: "x", tool: "promo", source: null, cover: { name: "clip.mp4" } })).toBe("x  •  Video Creator  •  clip.mp4");
     expect(historyItemLabel({ created: "x", tool: "converter", source: { name: "" } })).toBe("x  •  Media Converter  •  Unknown input");
   });
 
@@ -18,6 +19,7 @@ describe("History rules", () => {
 
   it("inputs to re-select per tool", () => {
     expect(reselectNames({ tool: "promo", source: { name: "Set" }, cover: { name: "art.png" } })).toEqual(["Set", "art.png"]);
+    expect(reselectNames({ tool: "promo", source: null, cover: { name: "clip.mp4" } })).toEqual(["clip.mp4"]);
     expect(reselectNames({ tool: "clips", source: { name: "mix.wav" } })).toEqual(["mix.wav"]);
     expect(reselectNames({ tool: "converter", sources: [{ name: "a.wav" }, { name: "b.wav" }, { name: "c.wav" }] })).toEqual(["a.wav", "b.wav", "c.wav"]);
     expect(reselectHint(["a.wav"])).toBe("Re-select a.wav");

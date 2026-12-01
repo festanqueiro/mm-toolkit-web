@@ -10,6 +10,7 @@ The shared tool layout (spec [09 › Tool layout](09-app-shell-and-about.md#tool
 
 1. **Image or video**: path row with **Choose…**, a 104×104 thumbnail (94×94 image, aspect kept; a video shows its first frame), and a status line.
 2. **Audio**: path row with **Choose File(s)…**. Status line below. Section status: `✓ {n} track(s)`. **Deviation from desktop**: desktop listed Audio first; the web asks for the image or video first (order only: either can be chosen at any time, and the requirements line keeps the desktop's order). Desktop also had **Choose File…** (one file) and **Choose Folder…**; the web has one multi-select button. Several picked files are listed like a folder's (audio extensions only, case-folded name order) and the row shows `{n} files`. Dropping a folder still works (hint: `Drop audio files or a folder here`).
+   - **Optional with a video** (web only, **deviation from desktop**): see [Without audio](#without-audio-web-only). Once audio is chosen, or a loaded job waits for it, **Remove audio** drops it.
 3. **Track timings** (shown once audio is found; section status `{n} track(s)`)
    - Table, one row per track: **Audio** (file name, tooltip = full name) | **Start** (text field, placeholder `HH:MM:SS`, default `00:00:00`) | **Duration** (number, 1–3600 s, 1 decimal, suffix ` s`, default 60) | **▶/■** preview.
    - **Selected track** (web only): clicking or focusing a row selects it; the first track is selected to begin with. With several tracks the selected row is highlighted. The Preview block's Track picker is the same selection.
@@ -39,11 +40,11 @@ The shared tool layout (spec [09 › Tool layout](09-app-shell-and-about.md#tool
    - **Background**: **Fill** [Solid color | Image]. Solid shows a **Color** swatch button labelled `#rrggbb` (default `#19191d` = rgb 25,25,29). Image shows an **Image** picker. Only the row for the current mode is visible, label included. Backlog: put the swatch on the same row as Fill; add an enable/disable checkbox (off by default).
    - **Overlay**: **Image** picker (png/jpg/jpeg/webp/tif/tiff).
 6. **Post-effects**
-   - Checkbox "Mute original video sound" (default on). **Visible only when the visual is a video.**
+   - Checkbox "Mute original video sound" (default on). **Visible only when the visual is a video and audio is chosen.**
    - "Fade video in/out" (default **off**; deviation from desktop, which defaults on).
    - "Fade audio in/out" (default on).
 
-Sections 4–6 show a quiet status: the enabled effect chain, the background (+ overlay), the fades; or `Choose audio and an image or video first`.
+Sections 4–6 show a quiet status: the enabled effect chain, the background (+ overlay), the fades; or `Choose an image or video first` / `Choose audio first` (an image without audio).
 
 **Output rail**
 
@@ -61,7 +62,7 @@ Sections 4–6 show a quiet status: the enabled effect chain, the background (+ 
 ### Enablement
 
 - *Track timings* appears when ≥1 audio file was found; its inputs are disabled while a job runs.
-- The controls in *Effects*, *Layers*, *Post-effects* and *Export* are enabled when audio and visual are both valid and no job is running.
+- The controls in *Effects*, *Layers*, *Post-effects* and *Export* are enabled when the visual is valid, audio is valid or not needed ([Without audio](#without-audio-web-only)), and no job is running.
 - While a job runs, every input is disabled and any preview stops.
 
 ## Inputs
@@ -69,6 +70,17 @@ Sections 4–6 show a quiet status: the enabled effect chain, the background (+ 
 - **Audio**: one or more files, or a folder. A folder takes its **direct children only (not recursive)** with an audio extension (`.wav .wave .aif .aiff .flac .mp3 .m4a .aac .ogg`, case-insensitive), **sorted by name, case-insensitive**. Web: the picker selects files (several at once, filtered and sorted the same way); a folder arrives by drag & drop only.
 - **Visual**: an image (`.png .jpg .jpeg .webp .tif .tiff`) or a video (`.mp4 .mov .m4v .mkv .avi .webm`). Image validation must actually decode it. Video validation must decode its first frame.
 - **Picker start location**: desktop opens the visual, background and overlay pickers in the audio file's folder. Web (Chromium): pass `startIn` = the audio `FileSystemHandle`. Other browsers: no equivalent, so skip.
+
+### Without audio (web only)
+
+**Deviation from desktop**, which always needs audio. When the visual is a **video** and no audio is chosen, the job makes one video from it: effects, layers, profile and fades apply to the **whole** video (no Start/Duration; the Media Cutter trims), with **its own sound**.
+
+- An image still needs audio. So does a selection without usable audio files, and a loaded job whose audio hasn't been picked again (rendering without it would drop it silently) until **Remove audio**.
+- The "Mute original video sound" checkbox is hidden and doesn't apply. "Fade audio in/out" fades the video's sound; Bass-reactive Blur follows it.
+- The job's `tracks` is empty. Duration = the video file's; sound that ends earlier continues as silence (and no bass). A video without sound gives an output without an audio track. Sound the browser can't decode does too, with a warning: `This browser can't decode the video's sound, so the output has none.`
+- `{track}` in the naming template is the video's file stem. Progress names the video.
+- The live preview plays the whole video with its sound (silently when there is none).
+- History: `source` is `null`, `tracks` is `[]`, and the item is labelled with the video's name.
 
 ### Implementation notes (web)
 
@@ -106,18 +118,19 @@ Sections 4–6 show a quiet status: the enabled effect chain, the background (+ 
 |---|---|---|
 | Audio status | n ≥ 1 | `✓ Found {n} audio file{s}.` |
 | Audio status | path set, none found | `No audio files were found.` |
+| Audio status | no audio, video with / without sound | `Optional: without audio, the video keeps its own sound.` / `Optional: this video has no sound, so without audio the output is silent.` (section status `Optional`) |
 | Visual status | ok | `✓ Image ready.` / `✓ Video ready.` |
 | Visual status | errors | `The image could not be found.` · `The selected file is not a supported image.` · `The selected artwork could not be read.` · `The video could not be found.` · `The selected video could not be read.` · `The selected file cannot be used as an image or video.` |
 | Timestamps status | tracks present, idle | `Edit start times manually or drag the snippet on the waveform.` (web wording; desktop mentions ✨) |
-| Requirements | missing items | `To enable Generate: ` + `; `-joined from [`choose audio`, `choose a valid image or video`, `choose a writable export folder`, `Track {n}: {parse error}`] + `.` |
+| Requirements | missing items | `To enable Generate: ` + `; `-joined from [`choose audio` (only when needed, see Without audio), `choose a valid image or video`, `choose a writable export folder`, `Track {n}: {parse error}`] + `.` |
 | Requirements | ready | `✓ Ready to generate videos.` |
 | Requirements | running | `Generating videos…` |
 | Generate button | 1 track / many | `Generate Video` / `Generate Videos` |
 | Estimated duration | equal durations | `{HH:MM:SS} per video • {HH:MM:SS total} combined` |
 | Estimated duration | differing | `{min}–{max} per video • {total} combined` |
-| Estimated duration | no tracks | `Select audio to estimate duration.` |
+| Estimated duration | no tracks | `Select audio or a video to estimate duration.` (web wording) |
 | Job estimate | tracks | `{n} output(s) • {X.X} GB free` → web: use `navigator.storage.estimate()` when exporting via OPFS, else just `{n} output(s)` |
-| Job estimate | none | `Select audio to estimate this job.` |
+| Job estimate | none | `Select audio or a video to estimate this job.` (web wording) |
 | Progress | start | `Preparing…` |
 | Progress | per track | `Analysing {name}` at `round(i/n*100)`; `Rendering {name}` at `round((i + frac)/n*100)` |
 | Progress | done | `Finished {n} video{s}` |
@@ -165,7 +178,7 @@ Port of `render_track`. Runs in the job Worker.
 - Tracks run sequentially.
 - Output name: `namingTemplate` (Setting, default `{track} - Promo Snippet`) formatted with `{track}` = file stem and `{number}` = 1-based index → `safeFilename` → `.mp4` → `resolveOutput(conflictPolicy)`. **Skip** means the track isn't rendered.
 - An invalid template fails the job: `Invalid promo naming template. Use {track} and optionally {number}.`
-- No audio files: `No audio files were provided.`
+- No audio files and not a video: `No audio files were provided.`
 
 ## Output and encoding
 

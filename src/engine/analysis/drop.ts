@@ -88,6 +88,14 @@ export function buildBassEnvelope(snippetMono: ArrayLike<number>, sampleRate: nu
   return envelope;
 }
 
+/** `envelope` followed by no bass up to `frames`: a video whose sound ends before its picture. */
+export function padEnvelope(envelope: Float64Array, frames: number): Float64Array {
+  if (envelope.length >= frames) return envelope;
+  const out = new Float64Array(frames);
+  out.set(envelope);
+  return out;
+}
+
 /** Bass strength for the frame at time `t` (`min(int(t·fps), len − 1)`). */
 export function envelopeAt(envelope: ArrayLike<number>, t: number, fps: number): number {
   return envelope[Math.min(Math.floor(t * fps), envelope.length - 1)] ?? 0;

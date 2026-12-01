@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { padEnvelope } from "../../../engine/analysis/drop";
+  import { fitLength } from "../../../engine/audio/resample";
   import { formatTimestamp, parseTimestamp } from "../../../engine/time";
   import { canvasSize, PROFILES, previewSize, type Size } from "../../../engine/video-creator";
   import { bassEnvelope, decodeAudioFile } from "../../../workers/media-client";
@@ -21,13 +23,31 @@
   let error = $state("");
 
   const row = $derived(vc.selectedRow);
+  /** Without audio, a video plays whole with its own sound (silence when it has none). */
+  const original = $derived(
+    vc.originalSound && vc.visual?.ok && vc.visualFile
+      ? { file: vc.visualFile, duration: vc.visual.duration ?? 0, hasAudio: vc.visual.hasAudio === true }
+      : null,
+  );
   const start = $derived.by(() => {
+    if (original) return 0;
     if (!row) return null;
     try {
       return parseTimestamp(row.start);
     } catch {
       return null;
     }
+  });
+
+  /** The sound under the picture: the selected track's snippet, or the video's own. */
+  const sound = $derived.by(() => {
+    if (original) {
+      const { file, duration, hasAudio } = original;
+      return { id: `original|${file.name}|${file.size}|${file.lastModified}`, file, start: 0, duration, hasAudio, original: true };
+    }
+    const file = row ? vc.fileFor(row.key) : undefined;
+    if (!row || !file || start === null) return null;
+    return { id: `${row.key}|${start}|${row.duration}`, file, start, duration: row.duration, hasAudio: true, original: false };
   });
 
   // ---- Scene: everything that needs the layers rebuilt ----
@@ -62,23 +82,27 @@
 
   // ---- Bass envelope of the selected snippet (the render uses the same one) ----
   let envelope = $state.raw<{ id: string; values: Float64Array; duration: number } | null>(null);
-  const envelopeId = $derived(row && start !== null ? `${row.key}|${start}|${row.duration}|${vc.fps}` : null);
+  const envelopeId = $derived(sound?.hasAudio && (!sound.original || vc.effects.bass_blur.enabled) ? `${sound.id}|${vc.fps}` : null);
   $effect(() => {
     const id = envelopeId;
-    const file = row ? vc.fileFor(row.key) : undefined;
-    if (!id || !file || start === null || !row) {
+    const source = sound;
+    const fps = vc.fps;
+    if (!id || !source) {
       envelope = null;
       return;
     }
     if (envelope?.id === id) return;
-    bassEnvelope(file, { start, duration: row.duration }, vc.fps)
+    bassEnvelope(source.file, { start: source.start, duration: source.duration }, fps)
       .then((result) => {
-        if (envelopeId === id) envelope = { id, values: result.envelope, duration: result.duration };
+        if (envelopeId !== id) return;
+        // The video's own length counts, also where its sound is shorter.
+        const duration = source.original ? source.duration : result.duration;
+        envelope = { id, values: source.original ? padEnvelope(result.envelope, Math.floor(duration * fps)) : result.envelope, duration };
       })
       .catch(() => (envelope = null));
   });
 
-  const duration = $derived(envelope?.id === envelopeId && envelope ? envelope.duration : (row?.duration ?? 10));
+  const duration = $derived(envelope?.id === envelopeId && envelope ? envelope.duration : (sound?.duration ?? row?.duration ?? 10));
 
   function params(): PreviewParams {
     return {
@@ -101,6 +125,7 @@
 
   // ---- Playback: from the slider position; the slider seeks while it plays ----
   type Pcm = Awaited<ReturnType<typeof decodeAudioFile>>;
+  const SILENCE: Pcm = { sampleRate: 8000, channels: [new Float32Array(0)] };
   /** The decoded snippet, kept so seeking doesn't decode it again. */
   let decoded: { id: string; pcm: Pcm } | null = null;
   /** Bumped by every play and pause, so a superseded run can't touch the state. */
@@ -116,18 +141,20 @@
   }
 
   async function play() {
-    const file = row ? vc.fileFor(row.key) : undefined;
-    if (!row || !file || start === null) return;
+    const source = sound;
+    if (!source) return;
     const mine = ++run;
     vc.stopPreview();
     error = "";
     try {
-      const id = `${row.key}|${start}|${row.duration}`;
+      const { id } = source;
       if (decoded?.id !== id) {
         loading = true;
-        const pcm = await decodeAudioFile(file, { start, duration: row.duration });
+        const range = { start: source.start, duration: source.duration };
+        // A silent video, or one whose sound can't be decoded here, still plays its picture.
+        const pcm = !source.hasAudio ? SILENCE : source.original ? await decodeAudioFile(source.file, range).catch(() => SILENCE) : await decodeAudioFile(source.file, range);
         if (mine !== run) return;
-        decoded = { id, pcm };
+        decoded = { id, pcm: source.original ? { ...pcm, channels: fitLength(pcm.channels, Math.round(source.duration * pcm.sampleRate)) } : pcm };
         loading = false;
       }
       const p = params();
@@ -175,7 +202,7 @@
     {#if !scene}
       <div class="empty-state">
         <Icon name="music_video" size={32} />
-        <p>Choose audio and a valid image or video to preview.</p>
+        <p>Choose a valid image or video to preview.</p>
       </div>
     {/if}
   </div>
@@ -186,7 +213,7 @@
         class="btn icon"
         aria-label={playing ? "Pause preview" : "Play preview"}
         aria-pressed={playing}
-        disabled={!row || start === null || loading || vc.running}
+        disabled={!sound || loading || vc.running}
         onclick={() => (playing ? pause() : play())}
       >
         <Icon name={playing ? "pause" : "play_arrow"} />
@@ -213,7 +240,7 @@
         </select>
       </label>
     {/if}
-    {#if row && start === null}
+    {#if row && !original && start === null}
       <p class="status warn">Fix this track's start time to preview it with audio.</p>
     {/if}
     {#if error}

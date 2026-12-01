@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { mockFolderPicker, opfsFile, opfsNames, probe } from "./helpers";
+import { historyRecords, mockFolderPicker, opfsFile, opfsNames, probe } from "./helpers";
 
 const golden = (name: string) => fileURLToPath(new URL(`../fixtures/golden/${name}`, import.meta.url));
 const media = (name: string) => fileURLToPath(new URL(`../fixtures/media/${name}`, import.meta.url));
@@ -133,3 +133,34 @@ test("a video visual loops its frames and can mix in its own sound", async ({ pa
   expect(info.duration).toBeLessThan(2.65);
   expect(info.audio?.channels).toBe(2);
 });
+
+for (const [clip, seconds, sound] of [
+  ["clip-3s-320x240.mp4", 3, true],
+  ["clip-320x240.webm", 1, true],
+  ["clip-64x48.mp4", 1, false],
+] as const) {
+  test(`without audio, ${clip} renders whole in the new ratio, ${sound ? "with its own sound" : "silent"}`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    if (browserName === "chromium") await mockFolderPicker(page);
+    await page.goto("/#/video-creator");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+    await (await chooser).setFiles(media(clip));
+    await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
+    await page.getByLabel("Video profile").selectOption({ label: "Square 1080 × 1080" });
+    await page.getByLabel("VHS", { exact: true }).check();
+    if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
+    const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
+    await page.getByRole("button", { name: "Generate Video" }).click();
+    await expect(page.getByTestId("progress-status")).toHaveText("Finished 1 video", { timeout: 90_000 });
+    const name = clip.replace(/\.\w+$/, " - Promo Snippet.mp4");
+    if (download) expect((await download).suggestedFilename()).toBe(name);
+    const info = await probe(browserName === "chromium" ? Buffer.from(await opfsFile(page, name), "base64") : readFileSync(await (await download)!.path()));
+    expect([info.width, info.height]).toEqual([1080, 1080]);
+    expect(Math.abs(info.duration - seconds)).toBeLessThan(0.15);
+    if (sound) expect(Math.abs(info.audio!.duration - seconds)).toBeLessThan(0.15);
+    else expect(info.audio).toBeNull();
+    const [record] = await historyRecords(page);
+    expect(record).toMatchObject({ tool: "promo", source: null, cover: { name: clip }, tracks: [] });
+  });
+}

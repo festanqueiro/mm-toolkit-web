@@ -69,7 +69,7 @@ export async function probe(bytes: Uint8Array) {
     width: video?.displayWidth,
     height: video?.displayHeight,
     videoCodec: video?.codec ?? null,
-    audio: audio ? { channels: audio.numberOfChannels, sampleRate: audio.sampleRate, codec: audio.codec } : null,
+    audio: audio ? { channels: audio.numberOfChannels, sampleRate: audio.sampleRate, codec: audio.codec, duration: await audio.computeDuration() } : null,
   };
 }
 

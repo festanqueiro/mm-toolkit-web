@@ -22,6 +22,7 @@ import {
   MAX_FPS,
   MIN_FPS,
   QUALITIES,
+  usesOriginalSound,
   type AudioBitrate,
   type Quality,
   type TrackRow,
@@ -110,6 +111,15 @@ class VideoCreatorState {
     return this.rows.length;
   }
 
+  /** No audio chosen and the visual is a video: render it whole, with its own sound. */
+  get originalSound(): boolean {
+    return usesOriginalSound({
+      audioChosen: this.audio !== null,
+      audioPending: this.pendingAudio !== null,
+      visual: this.visual?.ok ? this.visual.kind : null,
+    });
+  }
+
   get selectedIndex(): number {
     return Math.max(0, this.rows.findIndex((row) => row.key === this.selectedKey));
   }
@@ -122,10 +132,25 @@ class VideoCreatorState {
     return this.filesByKey.get(key);
   }
 
+  /** Go without audio (it's optional with a video): drop the tracks, or a loaded job's wait for them. */
+  removeAudio(): void {
+    if (this.running) return;
+    this.stopPreview();
+    this.stopLivePreview?.();
+    this.audio = null;
+    this.pendingAudio = null;
+    this.savedRows = [];
+    this.rows = [];
+    this.selectedKey = null;
+    this.filesByKey = new Map();
+    this.timestampsStatus = "";
+  }
+
   /** Apply picked audio files or a dropped folder (`find_audio_files` semantics). */
   setAudio(picked: Picked): void {
     if (!picked.files.length && !picked.folder) return;
     this.stopPreview();
+    this.stopLivePreview?.();
     // Several picked files are listed like a folder's: audio only, in name order.
     const files =
       picked.folder || picked.files.length > 1
@@ -302,7 +327,7 @@ class VideoCreatorState {
   async generate(): Promise<void> {
     if (this.running || !this.visualFile || !this.visual?.ok) return;
     const { options, error } = trackOptions(this.rows);
-    if (error || !options.length) return;
+    if (error || (!options.length && !this.originalSound)) return;
     this.stopPreview();
     this.stopLivePreview?.();
     this.running = true;

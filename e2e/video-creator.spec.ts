@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test("starts with every requirement listed", async ({ page, browserName }) => {
   await expect(page.getByTestId("requirements")).toHaveText(
-    `To enable Generate: choose audio; choose a valid image or video${folderMissing(browserName)}.`,
+    `To enable Generate: choose a valid image or video${folderMissing(browserName)}.`,
   );
   await expect(page.getByRole("button", { name: "Generate Videos" })).toBeDisabled();
 });
@@ -137,6 +137,37 @@ test("effects, layers and post-effects stay disabled until audio and visual are 
   await expect(page.getByLabel("Glitch", { exact: true })).toBeEnabled();
   await expect(page.getByLabel("Fade video in/out")).toBeEnabled();
   await expect(page.getByText("Mute original video sound")).toHaveCount(0);
+});
+
+test("audio is optional with a video, and required with an image", async ({ page, browserName }) => {
+  const missing = browserName === "chromium" ? "To enable Generate: choose a writable export folder." : "✓ Ready to generate videos.";
+  await choose(page, "Choose…", golden("frames/input.png"));
+  await expect(page.getByTestId("visual-status")).toHaveText("✓ Image ready.");
+  await expect(page.getByTestId("requirements")).toContainText("choose audio");
+  await expect(page.getByLabel("Glitch", { exact: true })).toBeDisabled();
+
+  await choose(page, "Choose…", media("clip-64x48.mp4"));
+  await expect(page.getByTestId("original-sound")).toHaveText("Optional: this video has no sound, so without audio the output is silent.");
+  await choose(page, "Choose…", media("clip-3s-320x240.mp4"));
+  await expect(page.getByTestId("original-sound")).toHaveText("Optional: without audio, the video keeps its own sound.");
+  await expect(page.getByTestId("requirements")).toHaveText(missing);
+  await expect(page.getByLabel("Glitch", { exact: true })).toBeEnabled();
+  await expect(page.getByText("Mute original video sound")).toHaveCount(0);
+  await expect(page.getByTestId("duration-summary")).toHaveText("00:00:03 per video • 00:00:03 combined");
+  await expect(page.getByTestId("job-summary")).toHaveText("1 output(s)");
+
+  // The preview plays the whole video.
+  await page.getByRole("button", { name: "Play preview", exact: true }).click();
+  await expect(page.getByTestId("preview-time")).toHaveText("00:00:03", { timeout: 10_000 });
+
+  // Chosen audio takes over; removing it goes back to the video's own sound.
+  await choose(page, "Choose File(s)…", golden("audio/short-10s-mono.wav"));
+  await expect(page.getByTestId("original-sound")).toHaveCount(0);
+  await expect(page.getByLabel("Mute original video sound")).toBeChecked();
+  await page.getByRole("button", { name: "Remove audio" }).click();
+  await expect(page.getByLabel("Start for track 1")).toHaveCount(0);
+  await expect(page.getByTestId("original-sound")).toBeVisible();
+  await expect(page.getByTestId("requirements")).toHaveText(missing);
 });
 
 test("effects list: defaults, enable/disable controls, keyboard reorder", async ({ page }) => {
