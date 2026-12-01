@@ -220,9 +220,33 @@ test("live preview draws the visual and follows the profile", async ({ page }) =
   await ready(page);
   await expect.poll(async () => (await previewPixels(page)).sum).toBeGreaterThan(0);
   expect(await previewPixels(page)).toMatchObject({ width: 64, height: 48 });
-  await page.getByLabel("Video profile").selectOption({ label: "Vertical 1080 × 1920" });
+  await page.getByLabel("Video profile").selectOption({ label: "Reels / TikTok / Shorts · 1080 × 1920" });
   await expect.poll(async () => (await previewPixels(page)).width).toBe(304);
   expect((await previewPixels(page)).height).toBe(540);
+});
+
+test("framing: Fill covers the profile's frame; Fit shows the background around the visual", async ({ page }) => {
+  await ready(page);
+  const framing = page.getByLabel("Framing");
+  await expect(framing).toHaveValue("fit");
+  await expect(framing).toBeDisabled();
+  await page.getByLabel("Bass-reactive Blur", { exact: true }).uncheck();
+  await page.getByLabel("Video profile").selectOption({ label: "Reels / TikTok / Shorts · 1080 × 1920" });
+  await expect(framing).toBeEnabled();
+  // Top centre: background (#19191d) above a landscape visual, or the visual itself.
+  const top = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>(".live-preview-canvas")!;
+      const ctx = Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height }).getContext("2d")!;
+      ctx.drawImage(canvas, 0, 0);
+      return [...ctx.getImageData(canvas.width / 2, 20, 1, 1).data.slice(0, 3)].join();
+    });
+  await expect.poll(top).toBe("25,25,29");
+  await framing.selectOption("fill");
+  await expect.poll(top).not.toBe("25,25,29");
+  expect(await top()).not.toBe("0,0,0");
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(framing).toHaveValue("fit");
 });
 
 test("live preview plays with audio and pauses", async ({ page }) => {

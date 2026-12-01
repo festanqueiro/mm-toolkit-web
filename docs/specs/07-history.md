@@ -54,7 +54,7 @@ On each finished job:
 - `ui/tabs/History.svelte`; rules in `engine/history.ts`; output lookup in `io/history-outputs.ts`; retention in `io/retention.ts`; shared signals in `ui/history.svelte.ts`.
 - **Rendered files** lists outputs that still open without prompting: files in the job's export folder when its permission is granted, and copies kept in OPFS. A folder whose permission lapsed shows the `Click to re-allow access to "{folder}".` link (read access). Choosing a file previews it inline; **Download** / **Download all** save it again. This replaces desktop **Show Output Folder**.
 - **Load Job** restores the form and switches tabs:
-  - Video Creator: effects (or the legacy `bass_effect`), fades, mute, fps, profile, quality, audio bitrate, export folder. The audio and visual zones say `Re-select {name}`; picking the same tracks again re-applies their saved start/duration (matched by name + size + modified time) with `✓ Loaded saved per-track timings.`
+  - Video Creator: effects (or the legacy `bass_effect`), fades, mute, fps, profile, framing, quality, audio bitrate, export folder. The audio and visual zones say `Re-select {name}`; picking the same tracks again re-applies their saved start/duration (matched by name + size + modified time) with `✓ Loaded saved per-track timings.`
   - Media Cutter: clip rows (spec 05) + export folder; `Re-select {source}`.
   - Media Converter: format, MP3 bitrate, export folder; `Re-select {files}`.
   - A loaded job supersedes the tool's one-time restore from Settings.

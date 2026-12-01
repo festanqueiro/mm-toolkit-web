@@ -170,9 +170,17 @@ export type Size = [number, number];
 /** Video profile choices; `null` = the visual's native size. */
 export const PROFILES: readonly { label: string; size: Size | null }[] = [
   { label: "Visual native", size: null },
-  { label: "Vertical 1080 × 1920", size: [1080, 1920] },
-  { label: "Square 1080 × 1080", size: [1080, 1080] },
-  { label: "Landscape 1920 × 1080", size: [1920, 1080] },
+  { label: "Reels / TikTok / Shorts · 1080 × 1920", size: [1080, 1920] },
+  { label: "Instagram Post · 1080 × 1080", size: [1080, 1080] },
+  { label: "YouTube · 1920 × 1080", size: [1920, 1080] },
+];
+
+/** How a visual meets a profile's ratio (web only): whole on the background, or zoomed to cover the frame. */
+export type Framing = "fit" | "fill";
+
+export const FRAMINGS: readonly { value: Framing; label: string }[] = [
+  { value: "fit", label: "Fit: show everything, add bars" },
+  { value: "fill", label: "Fill: zoom in, crop the edges" },
 ];
 
 export type Quality = "maximum" | "high" | "standard" | "small";
@@ -191,7 +199,7 @@ export const QUALITIES: readonly { value: Quality; label: string; bpp: number }[
 export const AUDIO_BITRATES = ["128k", "192k", "256k", "320k"] as const;
 export type AudioBitrate = (typeof AUDIO_BITRATES)[number];
 
-export const OUTPUT_DEFAULTS = { profile: 0, fps: 24, quality: "high" as Quality, audioBitrate: "320k" as AudioBitrate };
+export const OUTPUT_DEFAULTS = { profile: 0, framing: "fit" as Framing, fps: 24, quality: "high" as Quality, audioBitrate: "320k" as AudioBitrate };
 export const MIN_FPS = 12;
 export const MAX_FPS = 60;
 

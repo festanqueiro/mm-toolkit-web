@@ -159,12 +159,14 @@ export function applyVideoFade(frame: Image8, gain: number): Image8 {
 /**
  * `_load_artwork` / `_fit_visual_frame`: place a visual on the output canvas. With an output
  * size it's contain-fit (Lanczos) and centred on `background`; without, it's cropped to even
- * dimensions (H.264 4:2:0) — at most one edge pixel removed.
+ * dimensions (H.264 4:2:0) — at most one edge pixel removed. `fill` (web only) covers the output
+ * size instead: scaled up to leave no background, the overflow cropped evenly.
  */
-export function fitVisualFrame(visual: Image8, outputSize: [number, number] | null, background: Image8 | null): Image8 {
+export function fitVisualFrame(visual: Image8, outputSize: [number, number] | null, background: Image8 | null, fill = false): Image8 {
   const rgb = visual.channels === 3 ? visual : dropAlpha(visual);
   if (outputSize) {
     const [width, height] = outputSize;
+    if (fill) return pillowFit(rgb, width, height);
     const fitted = pillowContain(rgb, width, height);
     const canvas = background ?? solidImage(width, height, [25, 25, 29]);
     return paste(canvas, fitted, Math.floor((width - fitted.width) / 2), Math.floor((height - fitted.height) / 2));

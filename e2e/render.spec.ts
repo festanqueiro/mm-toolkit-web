@@ -69,7 +69,7 @@ test("cancel stops the job and leaves no partial file", async ({ page, browserNa
   test.setTimeout(120_000);
   await setUp(page, browserName, "60");
   await page.getByLabel("Start for track 1").fill("0");
-  await page.getByLabel("Video profile").selectOption({ label: "Landscape 1920 × 1080" });
+  await page.getByLabel("Video profile").selectOption({ label: "YouTube · 1920 × 1080" });
   await page.getByRole("button", { name: "Generate Video" }).click();
   await expect(page.getByTestId("progress-status")).toHaveText(/Rendering drop-30s-stereo\.wav/, { timeout: 60_000 });
   // Inputs are locked while the job runs (a changed source would mismatch the job's History record).
@@ -147,7 +147,7 @@ for (const [clip, seconds, sound] of [
     await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
     await (await chooser).setFiles(media(clip));
     await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
-    await page.getByLabel("Video profile").selectOption({ label: "Square 1080 × 1080" });
+    await page.getByLabel("Video profile").selectOption({ label: "Instagram Post · 1080 × 1080" });
     await page.getByLabel("VHS", { exact: true }).check();
     if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
     const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
@@ -162,5 +162,49 @@ for (const [clip, seconds, sound] of [
     else expect(info.audio).toBeNull();
     const [record] = await historyRecords(page);
     expect(record).toMatchObject({ tool: "promo", source: null, cover: { name: clip }, tracks: [] });
+  });
+}
+
+for (const framing of ["fit", "fill"] as const) {
+  test(`framing ${framing}: a landscape video in the vertical profile`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    if (browserName === "chromium") await mockFolderPicker(page);
+    await page.goto("/#/video-creator");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+    await (await chooser).setFiles(media("clip-320x240.webm"));
+    await expect(page.getByTestId("visual-status")).toHaveText("✓ Video ready.");
+    await page.getByLabel("Bass-reactive Blur", { exact: true }).uncheck();
+    // A background no clip frame matches.
+    await page.locator("input[type=color]").fill("#ff00ff");
+    await page.getByLabel("Video profile").selectOption({ label: "Reels / TikTok / Shorts · 1080 × 1920" });
+    await page.getByLabel("Framing").selectOption(framing);
+    if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
+    const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
+    await page.getByRole("button", { name: "Generate Video" }).click();
+    await download;
+    await expect(page.getByTestId("progress-status")).toHaveText("Finished 1 video", { timeout: 90_000 });
+    // The finished file, read back from the Results player.
+    const video = page.getByRole("list", { name: "Results" }).locator("video");
+    const top = () =>
+      video.evaluate(async (el: HTMLVideoElement) => {
+        // Chromium paints nothing until the element has played or sought.
+        el.muted = true;
+        el.preload = "auto";
+        if (el.readyState < 2) return "no frame";
+        if (el.currentTime === 0) {
+          await new Promise((resolve) => {
+            el.onseeked = resolve;
+            el.currentTime = 0.5;
+          });
+        }
+        const ctx = Object.assign(document.createElement("canvas"), { width: el.videoWidth, height: el.videoHeight }).getContext("2d")!;
+        ctx.drawImage(el, 0, 0);
+        const [r, g, b] = ctx.getImageData(el.videoWidth / 2, 100, 1, 1).data;
+        if (!r && !g && !b) return "no frame";
+        return r! > 200 && g! < 60 && b! > 200 ? "background" : "visual";
+      });
+    await expect.poll(top, { timeout: 15_000 }).toBe(framing === "fit" ? "background" : "visual");
+    expect((await historyRecords(page))[0]).toMatchObject({ framing, profile: [1080, 1920] });
   });
 }
