@@ -4,6 +4,7 @@
     audioStatus,
     generateLabel,
     hexColor,
+    ORIGINAL_SOUND_STATUS,
     requirements,
     trackOptions,
   } from "../../../engine/video-creator";
@@ -51,12 +52,16 @@
   const tracks = $derived(trackOptions(vc.rows));
   const musicOk = $derived(vc.trackCount > 0);
   const visualOk = $derived(vc.visual?.ok === true);
-  const downstreamReady = $derived(musicOk && visualOk && !vc.running);
+  const inputsReady = $derived(visualOk && (musicOk || vc.originalSound));
+  const downstreamReady = $derived(inputsReady && !vc.running);
   /** Tier 2 exports through Downloads (always available); Tier 1 needs a folder with write permission. */
   const outputOk = $derived(vc.folder.ok);
   const isVideo = $derived(vc.visual?.ok === true && vc.visual.kind === "video");
+  /** Optional until something can't do without it: an image, or audio chosen (or loaded) but not there. */
+  const audioNeeded = $derived((visualOk && !isVideo) || vc.audio !== null || vc.pendingAudio !== null);
   const req = $derived(
     requirements({
+      audioNeeded,
       trackCount: vc.trackCount,
       visualOk,
       outputOk,
@@ -95,8 +100,13 @@
   const postSummary = $derived(
     [vc.videoFade && "video fade", vc.audioFade && "audio fade"].filter(Boolean).join(", ") || "No fades",
   );
+  /** What the job renders: the tracks, or the whole video with its own sound. */
+  const outputs = $derived(
+    vc.originalSound && vc.visual?.ok ? [{ start: 0, duration: vc.visual.duration ?? 0 }] : tracks.options,
+  );
+  const outputCount = $derived(vc.originalSound ? 1 : vc.trackCount);
   const trackWord = $derived(`${vc.trackCount} track${vc.trackCount === 1 ? "" : "s"}`);
-  const NOT_READY = "Choose audio and an image or video first";
+  const notReady = $derived(visualOk ? "Choose audio first" : "Choose an image or video first");
 
   // ---- Preview ----
   let previewError = $state<string | null>(null);
@@ -130,7 +140,7 @@
       </DropZone>
     </SetupSection>
 
-    <SetupSection title="Audio" status={musicOk ? `✓ ${trackWord}` : ""} tone="ok">
+    <SetupSection title="Audio" status={musicOk ? `✓ ${trackWord}` : vc.originalSound ? "Optional" : ""} tone={musicOk ? "ok" : "muted"}>
       <DropZone title="Audio" titleHidden filled={musicOk} disabled={vc.running} ondropped={dropAudio}>
         {#snippet icon()}<span class="tile" aria-hidden="true"><Icon name={vc.audio?.folder ? "folder_open" : "audiotrack"} size={26} /></span>{/snippet}
         {#if vc.audio}
@@ -138,8 +148,14 @@
           <p class="status" class:ok={musicOk} class:warn={!musicOk} data-testid="audio-status">{audioStatus(vc.trackCount, true)}</p>
         {:else}
           <span class="zone-hint" class:reselect={vc.pendingAudio} data-testid="audio-hint">{vc.pendingAudio ? reselectHint([vc.pendingAudio]) : "Drop audio files or a folder here"}</span>
+          {#if vc.originalSound && vc.visual?.ok}
+            <p class="status" data-testid="original-sound">{vc.visual.hasAudio ? ORIGINAL_SOUND_STATUS.sound : ORIGINAL_SOUND_STATUS.silent}</p>
+          {/if}
         {/if}
         {#snippet actions()}
+          {#if vc.audio || vc.pendingAudio}
+            <button type="button" class="btn" disabled={vc.running} onclick={() => vc.removeAudio()}>Remove audio</button>
+          {/if}
           <button type="button" class="btn" disabled={vc.running} onclick={chooseAudioFiles}>Choose File(s)…</button>
         {/snippet}
       </DropZone>
@@ -155,17 +171,17 @@
       </SetupSection>
     {/if}
 
-    <SetupSection title="Effects" status={downstreamReady ? effectsSummary : NOT_READY}>
+    <SetupSection title="Effects" status={inputsReady ? effectsSummary : notReady}>
       <EffectsList disabled={!downstreamReady} />
     </SetupSection>
 
-    <SetupSection title="Layers" status={downstreamReady ? layersSummary : NOT_READY}>
+    <SetupSection title="Layers" status={inputsReady ? layersSummary : notReady}>
       <Layers disabled={!downstreamReady} />
     </SetupSection>
 
-    <SetupSection title="Post-effects" status={downstreamReady ? postSummary : NOT_READY}>
+    <SetupSection title="Post-effects" status={inputsReady ? postSummary : notReady}>
       <div class="post">
-        {#if isVideo}
+        {#if isVideo && !vc.originalSound}
           <label class="check"><input type="checkbox" disabled={!downstreamReady} bind:checked={vc.muteOriginal} /> Mute original video sound</label>
         {/if}
         <label class="check"><input type="checkbox" disabled={!downstreamReady} bind:checked={vc.videoFade} /> Fade video in/out</label>
@@ -179,7 +195,7 @@
       <LivePreview />
     </RailBlock>
     <RailBlock title="Export">
-      <Output disabled={!downstreamReady} tracks={tracks.options} />
+      <Output disabled={!downstreamReady} tracks={outputs} />
     </RailBlock>
   {/snippet}
 
@@ -190,7 +206,7 @@
       cancelling={vc.cancelling}
       warnings={vc.warnings}
       requirement={req}
-      label={generateLabel(vc.trackCount)}
+      label={generateLabel(outputCount)}
       onstatus={vc.lastJobId && !vc.running ? () => openHistory(vc.lastJobId) : null}
       progressLabel="Generation progress"
       onclear={() => vc.clear()}

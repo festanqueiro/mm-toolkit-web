@@ -19,14 +19,14 @@ import {
   type AudioCodec,
   type VideoCodec,
 } from "mediabunny";
-import { buildBassEnvelope, envelopeAt, toMono } from "../analysis/drop";
-import { loopTo, PROMO_AUDIO_RATE, resample } from "../audio/resample";
+import { buildBassEnvelope, envelopeAt, padEnvelope, toMono } from "../analysis/drop";
+import { fitLength, loopTo, PROMO_AUDIO_RATE, resample } from "../audio/resample";
 import { applyEffectChain, applyVideoFade, buildBackgroundFrame, dropAlpha, fitOverlayFrame, fitVisualFrame } from "../effects/cpu/effects";
 import type { Image8 } from "../effects/cpu/image";
 import { applyAudioFade, fadeLength, videoFadeGain } from "../effects/fade";
 import { GlEffectRenderer, WebGLUnavailableError, type FrameOptions } from "../effects/gl/renderer";
 import type { EffectSettings } from "../effects/settings";
-import { AudioDecodeError, decodeAudio } from "../media/audio-decode";
+import { AudioDecodeError, decodeAudio, type PcmAudio } from "../media/audio-decode";
 import { CancelledError } from "./cancel";
 import { safeFilename, type ConflictPolicy } from "../naming";
 import { formatTemplate, PROMO_TEMPLATE_ERROR } from "../template";
@@ -36,6 +36,7 @@ import type { OutputRef, OutputSink } from "../../io/sink";
 export type PromoTrack = { file: File; start: number; duration: number };
 
 export type PromoJob = {
+  /** Empty with a video visual: the whole video is rendered once, with its own sound (spec 04). */
   tracks: PromoTrack[];
   visual: { file: File; kind: "image" | "video"; image: Image8 | null };
   effects: EffectSettings;
@@ -107,19 +108,21 @@ async function pickVideoCodec(size: Size, bitrate: number, warn: PromoCallbacks[
 
 /** Render every track; returns the outputs written (skipped tracks produce none). */
 export async function renderPromoJob(job: PromoJob, sink: OutputSink, cb: PromoCallbacks): Promise<OutputRef[]> {
-  if (!job.tracks.length) throw new Error("No audio files were provided.");
+  const original = !job.tracks.length;
+  if (original && job.visual.kind !== "video") throw new Error("No audio files were provided.");
+  const tracks = original ? [{ file: job.visual.file, start: 0, duration: await videoDuration(job.visual.file) }] : job.tracks;
   // Validate the template once up front (desktop fails the job before rendering).
-  promoOutputName(job.naming, job.tracks[0]!.file.name, 0);
+  promoOutputName(job.naming, tracks[0]!.file.name, 0);
   const outputs: OutputRef[] = [];
-  const n = job.tracks.length;
-  for (const [index, track] of job.tracks.entries()) {
+  const n = tracks.length;
+  for (const [index, track] of tracks.entries()) {
     if (cb.cancelled()) throw new CancelledError();
     const requested = promoOutputName(job.naming, track.file.name, index);
     const name = await sink.resolveName(requested, job.conflict);
     if (name === null) continue; // "skip": an output with this name exists.
     cb.progress(Math.round((index / n) * 100), `Analysing ${track.file.name}`);
     try {
-      await renderTrack(job, track, name, sink, (fraction) => {
+      await renderTrack(job, track, original, name, sink, (fraction) => {
         cb.progress(Math.round(((index + fraction) / n) * 100), `Rendering ${track.file.name}`);
       }, cb);
       outputs.push(await sink.complete(name));
@@ -134,24 +137,34 @@ export async function renderPromoJob(job: PromoJob, sink: OutputSink, cb: PromoC
 async function renderTrack(
   job: PromoJob,
   track: PromoTrack,
+  /** The track is the video's own sound: it may be missing, and the picture sets the duration. */
+  original: boolean,
   name: string,
   sink: OutputSink,
   onFraction: (fraction: number) => void,
   cb: PromoCallbacks,
 ): Promise<void> {
   // 1–3. Snippet [start, start + duration), clamped to the track end.
-  let snippet;
+  let snippet: PcmAudio | null = null;
   try {
     snippet = await decodeAudio(track.file, { start: track.start, duration: track.duration });
   } catch (error) {
-    if (error instanceof AudioDecodeError && error.kind === "empty") throw new Error(`${track.file.name} contains no usable audio.`, { cause: error });
-    throw new Error(`${track.file.name} ${(error as Error).message}.`, { cause: error });
+    if (original) {
+      // "empty": a silent video, which is fine. Anything else is sound the output will miss.
+      if (!(error instanceof AudioDecodeError)) throw error;
+      if (error.kind !== "empty") cb.warn("This browser can't decode the video's sound, so the output has none.");
+    } else if (error instanceof AudioDecodeError && error.kind === "empty") throw new Error(`${track.file.name} contains no usable audio.`, { cause: error });
+    else throw new Error(`${track.file.name} ${(error as Error).message}.`, { cause: error });
   }
-  const actualDuration = Math.min(track.duration, snippet.channels[0]!.length / snippet.sampleRate);
+  const soundDuration = snippet ? Math.min(track.duration, snippet.channels[0]!.length / snippet.sampleRate) : 0;
+  const actualDuration = original ? track.duration : soundDuration;
   if (actualDuration <= 0) throw new Error(`${track.file.name} contains no usable audio.`);
 
   // 4. Envelope (only when Bass-reactive Blur is on).
-  const envelope = job.effects.bass_blur.enabled ? buildBassEnvelope(toMono(snippet.channels), snippet.sampleRate, job.fps, actualDuration) : null;
+  const envelope =
+    snippet && job.effects.bass_blur.enabled
+      ? padEnvelope(buildBassEnvelope(toMono(snippet.channels), snippet.sampleRate, job.fps, soundDuration), Math.floor(actualDuration * job.fps))
+      : null;
 
   // 5. Canvas, background, visual and overlay.
   const visualSize: Size = job.visual.image
@@ -165,16 +178,19 @@ async function renderTrack(
 
   // 7. Audio: music (faded) + optionally the looped original video sound; resampled like moviepy.
   const bitrate = videoBitrate(size, job.fps, job.quality);
-  const audioChoice = await pickAudioCodec(job.audioBitrate, cb.warn);
   const fade = fadeLength(actualDuration);
-  const musicFrames = Math.round(actualDuration * snippet.sampleRate);
-  let music: Float32Array[] = snippet.channels.map((c) => c.slice(0, musicFrames));
-  if (job.audioFade) applyAudioFade(music, musicFrames, snippet.sampleRate, fade);
-  music = resample(music, snippet.sampleRate, audioChoice.sampleRate);
-  if (job.visual.kind === "video" && !job.muteOriginalVideoAudio) {
-    const original = await decodeAudio(job.visual.file).catch(() => null);
-    if (original) {
-      const looped = loopTo(resample(original.channels, original.sampleRate, audioChoice.sampleRate), music[0]!.length);
+  const audioChoice = snippet && (await pickAudioCodec(job.audioBitrate, cb.warn));
+  let music: Float32Array[] | null = null;
+  if (snippet && audioChoice) {
+    const musicFrames = Math.round(actualDuration * snippet.sampleRate);
+    music = original ? fitLength(snippet.channels, musicFrames) : snippet.channels.map((c) => c.slice(0, musicFrames));
+    if (job.audioFade) applyAudioFade(music, musicFrames, snippet.sampleRate, fade);
+    music = resample(music, snippet.sampleRate, audioChoice.sampleRate);
+  }
+  if (music && audioChoice && !original && job.visual.kind === "video" && !job.muteOriginalVideoAudio) {
+    const own = await decodeAudio(job.visual.file).catch(() => null);
+    if (own) {
+      const looped = loopTo(resample(own.channels, own.sampleRate, audioChoice.sampleRate), music[0]!.length);
       music = music.map((plane, c) => plane.map((v, i) => Math.max(-1, Math.min(1, v + looped[c]![i]!))));
     }
   }
@@ -191,22 +207,24 @@ async function renderTrack(
     latencyMode: "quality",
     keyFrameInterval: 2,
   });
-  const audioSource = new AudioSampleSource({ codec: audioChoice.codec, bitrate: job.audioBitrate });
+  const audioSource = audioChoice && new AudioSampleSource({ codec: audioChoice.codec, bitrate: job.audioBitrate });
   output.addVideoTrack(videoSource, { frameRate: job.fps });
-  output.addAudioTrack(audioSource);
+  if (audioSource) output.addAudioTrack(audioSource);
   const frameCount = frameCountFor(actualDuration, job.fps);
   const times = Array.from({ length: frameCount }, (_, i) => i / job.fps);
   const visual = job.visual.image ? null : await openVideoFrames(job.visual.file, size, job.profile, background, times);
   try {
     await output.start();
-    const frames = music[0]!.length;
-    const planar = new Float32Array(frames * 2);
-    planar.set(music[0]!, 0);
-    planar.set(music[1] ?? music[0]!, frames);
-    const sample = new AudioSample({ data: planar, format: "f32-planar", numberOfChannels: 2, sampleRate: audioChoice.sampleRate, timestamp: 0 });
-    await audioSource.add(sample);
-    sample.close();
-    audioSource.close();
+    if (music && audioChoice && audioSource) {
+      const frames = music[0]!.length;
+      const planar = new Float32Array(frames * 2);
+      planar.set(music[0]!, 0);
+      planar.set(music[1] ?? music[0]!, frames);
+      const sample = new AudioSample({ data: planar, format: "f32-planar", numberOfChannels: 2, sampleRate: audioChoice.sampleRate, timestamp: 0 });
+      await audioSource.add(sample);
+      sample.close();
+      audioSource.close();
+    }
 
     // 6. Per frame: cancel check → visual → cascade (+ bass strength) → video fade → encode.
     for (let i = 0; i < frameCount; i++) {
@@ -245,6 +263,17 @@ async function videoSize(file: File): Promise<Size> {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new Error(`${file.name} contains no usable video.`);
     return [track.displayWidth, track.displayHeight];
+  } finally {
+    input.dispose();
+  }
+}
+
+async function videoDuration(file: File): Promise<number> {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const duration = (await input.getPrimaryVideoTrack()) ? await input.computeDuration() : 0;
+    if (!(duration > 0)) throw new Error(`${file.name} contains no usable video.`);
+    return duration;
   } finally {
     input.dispose();
   }

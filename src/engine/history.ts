@@ -13,9 +13,12 @@ const refName = (ref: unknown): string | null => {
   return typeof name === "string" && name ? name : null;
 };
 
-/** `{created}  •  {tool}  •  {source name or "Unknown input"}` (two spaces around the bullet). */
-export function historyItemLabel(record: { created: string; tool: HistoryTool; source?: unknown }): string {
-  return `${record.created}  •  ${TOOL_LABELS[record.tool] ?? record.tool}  •  ${refName(record.source) ?? "Unknown input"}`;
+/**
+ * `{created}  •  {tool}  •  {source name or "Unknown input"}` (two spaces around the bullet). A
+ * Video Creator job without audio has no source: its video (`cover`) names it.
+ */
+export function historyItemLabel(record: { created: string; tool: HistoryTool; source?: unknown; cover?: unknown }): string {
+  return `${record.created}  •  ${TOOL_LABELS[record.tool] ?? record.tool}  •  ${refName(record.source) ?? refName(record.cover) ?? "Unknown input"}`;
 }
 
 /** Selection survives a refresh while a record with the same created + tool + source exists. */

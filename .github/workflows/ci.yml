@@ -38,7 +38,8 @@ jobs:
   e2e:
     name: E2E (${{ matrix.browser }})
     needs: checks
-    runs-on: ubuntu-latest
+    # Pinned: on 26.04 WebKit replaces the spaces in suggested download names with underscores.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:

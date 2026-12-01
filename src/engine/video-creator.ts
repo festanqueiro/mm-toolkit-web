@@ -85,8 +85,23 @@ export function trackOptions(rows: TrackRow[]): { options: TrackOption[]; error:
   return { options, error: null };
 }
 
+/**
+ * Audio is optional when the visual is a video (web only): with none chosen, the whole video is
+ * rendered once with its own sound. Audio that was chosen but has no usable files, or that a
+ * loaded job still waits for, isn't "none": rendering without it would drop it silently.
+ */
+export const usesOriginalSound = (state: { audioChosen: boolean; audioPending: boolean; visual: VisualKind | null }) =>
+  state.visual === "video" && !state.audioChosen && !state.audioPending;
+
+export const ORIGINAL_SOUND_STATUS = {
+  sound: "Optional: without audio, the video keeps its own sound.",
+  silent: "Optional: this video has no sound, so without audio the output is silent.",
+} as const;
+
 export type RequirementState = {
   trackCount: number;
+  /** The inputs so far can't do without audio (an image, or audio that is still missing). */
+  audioNeeded: boolean;
   visualOk: boolean;
   outputOk: boolean;
   trackError: string | null;
@@ -98,7 +113,7 @@ export function requirements(state: RequirementState): { ready: boolean; message
   if (state.running) return { ready: false, message: "Generating videos…" };
   const musicOk = state.trackCount > 0;
   const missing: string[] = [];
-  if (!musicOk) missing.push("choose audio");
+  if (!musicOk && state.audioNeeded) missing.push("choose audio");
   if (!state.visualOk) missing.push("choose a valid image or video");
   if (!state.outputOk) missing.push("choose a writable export folder");
   if (musicOk && state.trackError) missing.push(state.trackError.replace(/\.+$/, ""));
@@ -113,7 +128,7 @@ export const audioStatus = (trackCount: number, hasSelection: boolean) =>
 
 /** Estimated duration line: `{per video} • {total} combined`. */
 export function durationSummary(options: TrackOption[]): string {
-  if (!options.length) return "Select audio to estimate duration.";
+  if (!options.length) return "Select audio or a video to estimate duration.";
   const durations = options.map((o) => o.duration);
   const total = durations.reduce((sum, d) => sum + d, 0);
   const shortest = Math.min(...durations);
@@ -127,7 +142,7 @@ export function durationSummary(options: TrackOption[]): string {
 
 /** Job estimate line. Free space is only known when exporting through browser storage. */
 export function jobSummary(outputCount: number, freeBytes?: number | null): string {
-  if (!outputCount) return "Select audio to estimate this job.";
+  if (!outputCount) return "Select audio or a video to estimate this job.";
   if (freeBytes == null) return `${outputCount} output(s)`;
   // Python `f"{x:.1f}"` rounds half to even; `toFixed` doesn't.
   return `${outputCount} output(s) • ${(pyRound((freeBytes / 1024 ** 3) * 10) / 10).toFixed(1)} GB free`;

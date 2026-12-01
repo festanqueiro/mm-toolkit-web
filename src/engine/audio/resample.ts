@@ -117,6 +117,15 @@ export function resample(channels: Float32Array[], from: number, to: number): Fl
   return channels.map((channel) => resampleChannel(channel, from, to));
 }
 
+/** `channels` cut, or continued with silence, to `frames` samples. */
+export function fitLength(channels: Float32Array[], frames: number): Float32Array[] {
+  return channels.map((channel) => {
+    const out = new Float32Array(frames);
+    out.set(channel.subarray(0, frames));
+    return out;
+  });
+}
+
 /**
  * moviepy `AudioLoop(duration)`: repeat `channels` until `frames` samples. An empty input
  * yields silence.

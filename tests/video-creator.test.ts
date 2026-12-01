@@ -13,6 +13,7 @@ import {
   previewTooltip,
   requirements,
   trackOptions,
+  usesOriginalSound,
   visualKind,
 } from "../src/engine/video-creator";
 
@@ -90,14 +91,14 @@ describe("track rows", () => {
 });
 
 describe("requirements line", () => {
-  const base = { trackCount: 1, visualOk: true, outputOk: true, trackError: null, running: false };
+  const base = { trackCount: 1, audioNeeded: false, visualOk: true, outputOk: true, trackError: null, running: false };
 
   it("ready", () => {
     expect(requirements(base)).toEqual({ ready: true, message: "✓ Ready to generate videos." });
   });
 
   it("lists every missing item in desktop order, trailing dots stripped", () => {
-    expect(requirements({ ...base, trackCount: 0, visualOk: false, outputOk: false }).message).toBe(
+    expect(requirements({ ...base, trackCount: 0, audioNeeded: true, visualOk: false, outputOk: false }).message).toBe(
       "To enable Generate: choose audio; choose a valid image or video; choose a writable export folder.",
     );
     expect(requirements({ ...base, trackError: "Track 1: Timestamp cannot be empty." }).message).toBe(
@@ -106,7 +107,21 @@ describe("requirements line", () => {
   });
 
   it("track errors only count when audio is chosen", () => {
-    expect(requirements({ ...base, trackCount: 0, trackError: "Track 1: x" }).message).toBe("To enable Generate: choose audio.");
+    expect(requirements({ ...base, trackCount: 0, audioNeeded: true, trackError: "Track 1: x" }).message).toBe("To enable Generate: choose audio.");
+  });
+
+  it("audio is optional with a video", () => {
+    expect(requirements({ ...base, trackCount: 0 }).ready).toBe(true);
+    expect(requirements({ ...base, trackCount: 0, visualOk: false }).message).toBe("To enable Generate: choose a valid image or video.");
+  });
+
+  it("only a video without any chosen or awaited audio uses its own sound", () => {
+    const none = { audioChosen: false, audioPending: false, visual: "video" as const };
+    expect(usesOriginalSound(none)).toBe(true);
+    expect(usesOriginalSound({ ...none, visual: "image" })).toBe(false);
+    expect(usesOriginalSound({ ...none, visual: null })).toBe(false);
+    expect(usesOriginalSound({ ...none, audioChosen: true })).toBe(false);
+    expect(usesOriginalSound({ ...none, audioPending: true })).toBe(false);
   });
 
   it("running wins", () => {
@@ -116,13 +131,13 @@ describe("requirements line", () => {
 
 describe("estimates", () => {
   it("duration summary", () => {
-    expect(durationSummary([])).toBe("Select audio to estimate duration.");
+    expect(durationSummary([])).toBe("Select audio or a video to estimate duration.");
     expect(durationSummary([{ start: 0, duration: 60 }, { start: 5, duration: 60 }])).toBe("00:01:00 per video • 00:02:00 combined");
     expect(durationSummary([{ start: 0, duration: 30 }, { start: 5, duration: 90.5 }])).toBe("00:00:30–00:01:30 per video • 00:02:00 combined");
   });
 
   it("job summary", () => {
-    expect(jobSummary(0)).toBe("Select audio to estimate this job.");
+    expect(jobSummary(0)).toBe("Select audio or a video to estimate this job.");
     expect(jobSummary(3)).toBe("3 output(s)");
     expect(jobSummary(2, 5.25 * 1024 ** 3)).toBe("2 output(s) • 5.2 GB free");
   });
