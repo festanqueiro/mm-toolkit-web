@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { historyRecords, mockFolderPicker, opfsFile, opfsNames, probe } from "./helpers";
@@ -202,3 +202,27 @@ for (const framing of ["fit", "fill"] as const) {
     expect((await historyRecords(page))[0]).toMatchObject({ framing, profile: [1080, 1920] });
   });
 }
+
+test("an image moved or deleted after it was chosen still renders", async ({ page, browserName }, testInfo) => {
+  test.setTimeout(120_000);
+  // A copy the test can take away, like a user tidying their Downloads.
+  const image = testInfo.outputPath("moved.png");
+  copyFileSync(media("visual-320x240.png"), image);
+  if (browserName === "chromium") await mockFolderPicker(page);
+  await page.goto("/#/video-creator");
+  let chooser = page.waitForEvent("filechooser");
+  await page.getByRole("region", { name: "Audio" }).getByRole("button", { name: "Choose File(s)…" }).click();
+  await (await chooser).setFiles(golden("audio/short-10s-mono.wav"));
+  chooser = page.waitForEvent("filechooser");
+  await page.getByRole("region", { name: "Image or video" }).getByRole("button", { name: "Choose…", exact: true }).click();
+  await (await chooser).setFiles(image);
+  await expect(page.getByTestId("visual-status")).toHaveText("✓ Image ready.");
+  await page.getByLabel("Duration for track 1 in seconds").fill("1");
+  await page.getByLabel("Duration for track 1 in seconds").blur();
+  if (browserName === "chromium") await page.getByRole("region", { name: "Export" }).getByRole("button", { name: "Choose…" }).click();
+  unlinkSync(image);
+  const download = browserName === "chromium" ? null : page.waitForEvent("download", { timeout: 90_000 });
+  await page.getByRole("button", { name: "Generate Video" }).click();
+  await download;
+  await expect(page.getByTestId("progress-status")).toHaveText("Finished 1 video", { timeout: 90_000 });
+});
