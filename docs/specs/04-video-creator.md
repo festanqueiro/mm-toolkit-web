@@ -69,7 +69,7 @@ Sections 4–6 show a quiet status: the enabled effect chain, the background (+ 
 ## Inputs
 
 - **Audio**: one or more files, or a folder. A folder takes its **direct children only (not recursive)** with an audio extension (`.wav .wave .aif .aiff .flac .mp3 .m4a .aac .ogg`, case-insensitive), **sorted by name, case-insensitive**. Web: the picker selects files (several at once, filtered and sorted the same way); a folder arrives by drag & drop only.
-- **Visual**: an image (`.png .jpg .jpeg .webp .tif .tiff`) or a video (`.mp4 .mov .m4v .mkv .avi .webm`). Image validation must actually decode it. Video validation must decode its first frame.
+- **Visual**: an image (`.png .jpg .jpeg .webp .tif .tiff`) or a video (`.mp4 .mov .m4v .mkv .avi .webm`). Image validation must actually decode it; the web keeps the decoded pixels for the render, because a file moved, renamed or re-saved after it was chosen can't be read again. Video validation must decode its first frame.
 - **Picker start location**: desktop opens the visual, background and overlay pickers in the audio file's folder. Web (Chromium): pass `startIn` = the audio `FileSystemHandle`. Other browsers: no equivalent, so skip.
 
 ### Without audio (web only)

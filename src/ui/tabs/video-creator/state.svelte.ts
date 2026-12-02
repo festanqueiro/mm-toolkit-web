@@ -17,6 +17,7 @@ import {
   PROFILES,
   trackOptions,
   TIMESTAMPS_HINT,
+  VISUAL_MESSAGES,
   AUDIO_BITRATES,
   DEFAULT_TRACK_DURATION,
   MAX_FPS,
@@ -54,6 +55,11 @@ class VideoCreatorState {
   rows = $state<TrackRow[]>([]);
   visualFile = $state.raw<File | null>(null);
   visual = $state<VisualProbe | null>(null);
+  /**
+   * An image visual's pixels, decoded when it's chosen: the file may be moved, renamed or
+   * re-saved before Generate, and then the browser can't read it again.
+   */
+  private visualImage: Image8 | null = null;
   visualChecking = $state(false);
   timestampsStatus = $state("");
   previewKey = $state<string | null>(null);
@@ -219,14 +225,24 @@ class VideoCreatorState {
     if (this.visual?.ok) URL.revokeObjectURL(this.visual.thumbnail);
     this.visualFile = file;
     this.visual = null;
+    this.visualImage = null;
     if (!file) return;
     this.pendingVisual = null;
     this.visualChecking = true;
-    const probe = await probeVisual(file);
+    let probe = await probeVisual(file);
+    let image: Image8 | null = null;
+    if (probe.ok && probe.kind === "image") {
+      image = await decodeImage(file).catch(() => null);
+      if (!image) {
+        URL.revokeObjectURL(probe.thumbnail);
+        probe = { ok: false, kind: "image", message: VISUAL_MESSAGES.imageUnreadable };
+      }
+    }
     if (token !== this.visualToken) {
       if (probe.ok) URL.revokeObjectURL(probe.thumbnail);
       return;
     }
+    this.visualImage = image;
     this.visual = probe;
     this.visualChecking = false;
   }
@@ -356,7 +372,7 @@ class VideoCreatorState {
       const visual = this.visual;
       const job: PromoJob = {
         tracks: this.rows.map((row, i) => ({ file: this.filesByKey.get(row.key)!, start: options[i]!.start, duration: options[i]!.duration })),
-        visual: { file: this.visualFile, kind: visual.kind, image: visual.kind === "image" ? await decodeImage(this.visualFile) : null },
+        visual: { file: this.visualFile, kind: visual.kind, image: visual.kind === "image" ? this.visualImage : null },
         effects,
         backgroundImage: this.layers.background.image,
         overlayImage: this.layers.overlay.image,
