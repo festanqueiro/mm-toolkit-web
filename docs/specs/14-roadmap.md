@@ -73,6 +73,10 @@ Separate a track into stems (vocals, drums, bass, other), fully client-side like
 - Phase: after `1.0.0` (desktop parity), unless prioritised earlier.
 - [x] **Shipped** (0.1.14, prioritised 2026-10-02): HT-Demucs v4 forward-only export (MIT) from Hugging Face, WebGPU/WASM via onnxruntime-web, streaming overlap-add, any audio format out. See [15](15-stem-splitter.md).
 
+## New tool: YouTube Thumbnail Generator (requested 2026-12-03, not in desktop)
+
+A generic tool for thumbnails of DJ sets and live recordings: a frame from the user's video, their logo, an artist name, a badge and a subtitle, exported as a 1280×720 JPG. Templates are data; **Classic** ships first. See [16](16-thumbnail-generator.md).
+
 ## Web-only ideas
 
 - **Lossless cut** mode in Media Cutter.
