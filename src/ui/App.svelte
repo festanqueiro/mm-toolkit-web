@@ -8,6 +8,7 @@
   import MediaConverter from "./tabs/converter/MediaConverter.svelte";
   import MediaCutter from "./tabs/cutter/MediaCutter.svelte";
   import StemSplitter from "./tabs/stems/StemSplitter.svelte";
+  import ThumbnailGenerator from "./tabs/thumbnail/ThumbnailGenerator.svelte";
   import Placeholder from "./tabs/Placeholder.svelte";
   import Settings from "./tabs/Settings.svelte";
   import VideoCreator from "./tabs/video-creator/VideoCreator.svelte";
@@ -65,7 +66,7 @@
     </div>
   </header>
 
-  <main class="page" class:tool-route={["video-creator", "cutter", "converter", "stems"].includes(current.path)} id="main" tabindex="-1">
+  <main class="page" class:tool-route={["video-creator", "cutter", "converter", "stems", "thumbnail"].includes(current.path)} id="main" tabindex="-1">
     {#if current.path === ""}
       <Home />
     {:else if current.path === "about"}
@@ -78,6 +79,8 @@
       <MediaConverter />
     {:else if current.path === "stems"}
       <StemSplitter />
+    {:else if current.path === "thumbnail"}
+      <ThumbnailGenerator />
     {:else if current.path === "history"}
       <History />
     {:else if current.path === "settings"}
