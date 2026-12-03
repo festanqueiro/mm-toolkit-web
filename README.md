@@ -19,6 +19,7 @@ The browser edition of [MM Toolkit](https://github.com/festanqueiro/mm-toolkit).
 | **Video Creator** | Audio + image or video → ready-to-share MP4s. Audio is optional with a video: restyle or reframe it with its own sound. Per-track start/duration, a **waveform** to place each snippet, a drag-reorderable effect cascade (Overlay, Bass-reactive Blur, Rotate, VHS, Glitch), background/overlay layers, fades, and Reels/TikTok/Shorts, Instagram and YouTube profiles (fit or fill the frame). New on the web: a **live effect preview**. |
 | **Media Cutter** | Preview audio or video, mark start/end from the playhead, export multiple titled clips. Audio keeps its source format; video becomes H.264/AAC MP4. |
 | **Media Converter** | Batch-convert audio (MP3, WAV, AIFF, FLAC, M4A, AAC, OGG) or video (MP4, MOV, MKV, AVI, WEBM) with progress and safe cancellation. |
+| **YouTube Thumbnail Generator** | Pick a frame from your video, add your logo, artist name, a badge and a line of text, and export a 1280×720 YouTube thumbnail. |
 | **History / Settings** | The last 20 jobs with reload, shared naming templates, export folder and overwrite policy, finish notifications. |
 
 ## How it works (planned)

@@ -52,4 +52,16 @@ export const TOOL_CARDS: readonly ToolCard[] = [
       "One-time 170 MB model download, then works offline",
     ],
   },
+  {
+    path: "thumbnail",
+    title: "YouTube Thumbnail Generator",
+    icon: "image",
+    summary: "Make a YouTube thumbnail from a frame of your video, with your logo and text.",
+    features: [
+      "Scrub to the right moment, then zoom and drag to frame it",
+      "Your logo, the artist name, a badge and a subtitle",
+      "Any badge colour; long names shrink to fit",
+      "1280×720 JPG under YouTube's 2 MB limit",
+    ],
+  },
 ];

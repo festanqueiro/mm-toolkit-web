@@ -6,6 +6,9 @@ policy in `CLAUDE.md` (patch by default, minor/major only when requested).
 
 ## [Unreleased]
 
+### Added
+- **YouTube Thumbnail Generator** (web-only, spec 16): pick a frame from a video of any size, frame it, add your logo, artist name, a badge and a subtitle, and export a 1280×720 JPG under YouTube's 2 MB limit. Remembers your logo, text and colours between visits; Load Job restores the frame and crop for the same video. Ships the Classic template with Anton and Jost (OFL).
+
 ## [0.1.22] - 2026-10-03
 
 ### Fixed

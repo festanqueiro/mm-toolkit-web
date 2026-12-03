@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const tabs = ["Video Creator", "Media Cutter", "Media Converter", "Stem Splitter", "History", "Settings", "About"];
+const tabs = ["Video Creator", "Media Cutter", "Media Converter", "Stem Splitter", "YouTube Thumbnail Generator", "History", "Settings", "About"];
 
 test("shows all tabs (desktop order, then web-only tools) and opens on Home", async ({ page }) => {
   await page.goto("/");
@@ -12,23 +12,24 @@ test("shows all tabs (desktop order, then web-only tools) and opens on Home", as
 test("Home lists every tool as a card that opens it; the logo goes back Home", async ({ page }) => {
   await page.goto("/");
   const cards = page.getByRole("list", { name: "Tools" }).getByRole("link");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   for (const [title, heading] of [
     ["Video Creator", "Video Creator"],
     ["Media Cutter", "Media Cutter"],
     ["Media Converter", "Media Converter"],
     ["Stem Splitter", "Stem Splitter"],
+    ["YouTube Thumbnail Generator", "YouTube Thumbnail Generator"],
   ]) {
     const card = cards.filter({ hasText: `Open ${title}` });
     await expect(card).toHaveCount(1);
     await card.click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading!);
     await page.getByRole("link", { name: "MM Toolkit home" }).click();
-    await expect(cards).toHaveCount(4);
+    await expect(cards).toHaveCount(5);
   }
   // Unknown routes land on Home.
   await page.goto("/#/nope");
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
 });
 
 test("hash routes survive reload", async ({ page }) => {

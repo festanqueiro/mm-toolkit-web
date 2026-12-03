@@ -37,6 +37,12 @@ export const routes: readonly Route[] = [
     icon: "graphic_eq",
     subtitle: "Split a song into vocals, drums, bass and other instruments. Everything runs on this device.",
   },
+  {
+    path: "thumbnail",
+    label: "YouTube Thumbnail Generator",
+    icon: "image",
+    subtitle: "Turn a frame of your video into a YouTube thumbnail with your logo and text. Everything runs on this device.",
+  },
   { path: "history", label: "History", icon: "history", subtitle: "Recent jobs are stored only in this browser." },
   { path: "settings", label: "Settings", icon: "settings", subtitle: "Defaults shared by all Media Tools features." },
   { path: "about", label: "About", icon: "info", subtitle: "" },

@@ -28,6 +28,12 @@ Desktop uses `QSettings("MM Toolkit", "MM Toolkit")`. The web app uses **Indexed
 | `promo/effects_state` | JSON string (below) | — | Video Creator |
 | `clips/source` | FileRef | — | Media Cutter |
 | `clips/output` | FileRef (dir) | — | Media Cutter |
+| `thumbs/title` · `thumbs/badge` · `thumbs/subtitle` | string | `""` | Thumbnail Generator (web-only, spec 16) |
+| `thumbs/badge_colour` | `#RRGGBB` | `#E63B2E` | Thumbnail Generator |
+| `thumbs/boost` | bool | `true` | Thumbnail Generator |
+| `thumbs/logo_mode` | `original`\|`white`\|`black` | `original` | Thumbnail Generator |
+| `thumbs/template` | `classic` | `classic` | Thumbnail Generator |
+| `thumbs/logo` | `{name, type, bytes: ArrayBuffer}` (≤ 5 MB) | — | Thumbnail Generator |
 | `history/jobs` | (desktop: JSON array) | `[]` | → the `history` store on web |
 
 Web-only: `web/zip_batches` (bool, true), `web/keep_output_copies` (bool, false), `web/wasm_large_inputs` (bool, false), `web/theme` (`system`).

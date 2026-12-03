@@ -31,6 +31,7 @@ const pages: Record<string, (page: Page) => Promise<void>> = {
     await expect(page.getByTestId("input-status")).toHaveText("✓ 1 audio file ready.");
   },
   stems: async (page) => void (await page.goto("/#/stems")),
+  thumbnail: async (page) => void (await page.goto("/#/thumbnail")),
   history: async (page) => void (await page.goto("/#/history")),
   settings: async (page) => void (await page.goto("/#/settings")),
   about: async (page) => void (await page.goto("/#/about")),

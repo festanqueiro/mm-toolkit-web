@@ -1,9 +1,10 @@
 /** Job history (spec 07): newest first, at most 20 records, in the IndexedDB `history` store. */
+import type { HistoryTool } from "../engine/history";
 import { dbClear, dbEntries, dbDelete, dbSet } from "./db";
 
 export const HISTORY_LIMIT = 20;
 
-export type HistoryRecord = { id: string; tool: "promo" | "clips" | "converter" | "stems"; created: string } & Record<string, unknown>;
+export type HistoryRecord = { id: string; tool: HistoryTool; created: string } & Record<string, unknown>;
 
 /** Local ISO timestamp with seconds precision, like desktop `datetime.now().isoformat(timespec="seconds")`. */
 export function localTimestamp(date = new Date()): string {

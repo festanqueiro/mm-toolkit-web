@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { evictOldest, formatBytes, historyItemLabel, historyKey, historyTabLabel, reselectHint, reselectNames } from "../src/engine/history";
 
 describe("History rules", () => {
+  it("labels and reselects thumbnail jobs", () => {
+    expect(historyItemLabel({ created: "x", tool: "thumbnail", source: { name: "set.mp4" } })).toBe("x  •  YouTube Thumbnail Generator  •  set.mp4");
+    expect(reselectNames({ tool: "thumbnail", source: { name: "set.mp4" } })).toEqual(["set.mp4"]);
+  });
+
   it("item labels", () => {
     expect(historyItemLabel({ created: "2026-10-02T14:03:11", tool: "promo", source: { name: "Set", kind: "directory" } })).toBe(
       "2026-10-02T14:03:11  •  Video Creator  •  Set",

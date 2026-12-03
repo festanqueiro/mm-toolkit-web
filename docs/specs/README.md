@@ -20,6 +20,7 @@ Specs for porting MM Toolkit (desktop v1.0.2, commit `a0c8576`) to a fully clien
 | 13 | [Hosting, CI & release](13-hosting-ci-release.md) | Static hosting, headers, conventions, workflows |
 | 14 | [Roadmap](14-roadmap.md) | Phases, open decisions (ADRs), backlog |
 | 15 | [Stem Splitter](15-stem-splitter.md) | Web-only: HT-Demucs stems on the device |
+| 16 | [YouTube Thumbnail Generator](16-thumbnail-generator.md) | Web-only: thumbnails from a video frame, logo and text |
 
 Background research: [`../research/browser-feasibility.md`](../research/browser-feasibility.md).
 Desktop source snapshot: [`../reference/`](../reference/).
