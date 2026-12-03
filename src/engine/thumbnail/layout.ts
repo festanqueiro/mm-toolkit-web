@@ -18,7 +18,8 @@ export type ThumbText = { title: string; badge: string; subtitle: string };
 export type Layout = {
   title: { lines: string[]; size: number; baselines: number[]; boxes: Box[] } | null;
   badge: { box: Box; textX: number; baseline: number } | null;
-  subtitle: { x: number; baseline: number; size: number; box: Box } | null;
+  /** `text` is what gets drawn: upper-cased, and shortened with `…` only if it can't fit even at the floor size. */
+  subtitle: { text: string; x: number; baseline: number; size: number; box: Box } | null;
   logo: Box | null;
 };
 
@@ -26,7 +27,7 @@ export type Crop = { zoom: number; panX: number; panY: number };
 
 export const fontString = (slot: TextSlot, size: number): string => `${slot.weight} ${size}px ${slot.family}`;
 
-const prepare = (slot: TextSlot, text: string) => {
+export const prepareText = (slot: TextSlot, text: string): string => {
   const trimmed = text.trim();
   return slot.uppercase ? trimmed.toUpperCase() : trimmed;
 };
@@ -52,7 +53,7 @@ function splitTitle(text: string): [string, string] | null {
 
 function layoutTitle(t: ThumbTemplate, raw: string, measure: Measure): Layout["title"] {
   const slot = t.title;
-  const text = prepare(slot, raw);
+  const text = prepareText(slot, raw);
   if (!text) return null;
   const fits = (line: string, size: number) => {
     const ink = measure(line, fontString(slot, size));
@@ -77,7 +78,7 @@ export function layoutThumbnail(t: ThumbTemplate, text: ThumbText, logo: { width
   const title = layoutTitle(t, text.title, measure);
 
   const b = t.badge;
-  const badgeText = prepare(b, text.badge);
+  const badgeText = prepareText(b, text.badge);
   let badge: Layout["badge"] = null;
   if (badgeText) {
     const ink = measure(badgeText, fontString(b, b.size));
@@ -89,16 +90,27 @@ export function layoutThumbnail(t: ThumbTemplate, text: ThumbText, logo: { width
   }
 
   const s = t.subtitle;
-  const subText = prepare(s, text.subtitle);
+  const subText = prepareText(s, text.subtitle);
   let subtitle: Layout["subtitle"] = null;
   if (subText) {
     const x = badge ? badge.box.x + badge.box.w + s.gap : b.x;
     // Centre on the badge row (its height when there is no badge: a capital at the badge font).
     const rowCentre = badge ? badge.box.y + badge.box.h / 2 : b.y + b.padding + measure("H", fontString(b, b.size)).ascent / 2;
     const size = fitSize(s, subText, x, s.maxRight, s.minSize, 1, measure);
-    const ink = measure(subText, fontString(s, size));
+    // Last resort for input that bypassed the UI's length cap (e.g. an old record): a visible "…".
+    let drawn = subText;
+    const overflows = (t: string) => {
+      const ink = measure(t, fontString(s, size));
+      return x + ink.left + ink.width > s.maxRight;
+    };
+    if (overflows(drawn)) {
+      let keep = subText.length;
+      while (keep > 0 && overflows(`${subText.slice(0, keep).trimEnd()}…`)) keep--;
+      drawn = `${subText.slice(0, keep).trimEnd()}…`;
+    }
+    const ink = measure(drawn, fontString(s, size));
     const top = rowCentre - (ink.ascent + ink.descent) / 2;
-    subtitle = { x, baseline: top + ink.ascent, size, box: { x: x + ink.left, y: top, w: ink.width, h: ink.ascent + ink.descent } };
+    subtitle = { text: drawn, x, baseline: top + ink.ascent, size, box: { x: x + ink.left, y: top, w: ink.width, h: ink.ascent + ink.descent } };
   }
 
   let logoBox: Box | null = null;

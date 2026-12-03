@@ -51,6 +51,18 @@ describe("subtitle", () => {
     expect(sub.size).toBe(30);
   });
 
+  it("an overlong subtitle at 20 px is shortened with an ellipsis, never past x = 1060", () => {
+    const l = layoutThumbnail(CLASSIC, { ...empty, badge: "LIVE DJ SET", subtitle: "W".repeat(200) }, null, fake);
+    expect(l.subtitle!.size).toBe(20);
+    expect(l.subtitle!.text.endsWith("…")).toBe(true);
+    expect(l.subtitle!.box.x + l.subtitle!.box.w).toBeLessThanOrEqual(1060);
+  });
+
+  it("a subtitle that fits keeps its full text", () => {
+    const l = layoutThumbnail(CLASSIC, { ...empty, subtitle: "Event 2026" }, null, fake);
+    expect(l.subtitle!.text).toBe("EVENT 2026");
+  });
+
   it("subtitle starts at the badge x when the badge is empty", () => {
     const l = layoutThumbnail(CLASSIC, { ...empty, subtitle: "Event 2026" }, null, fake);
     expect(l.subtitle!.x).toBe(44);

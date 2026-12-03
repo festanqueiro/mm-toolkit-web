@@ -68,6 +68,7 @@
 
 <p class="credits muted">
   <a href="https://fonts.google.com/icons">Google Material Icons</a> used under the Apache License 2.0.
+  <a href="https://fonts.google.com/specimen/Anton">Anton</a> and <a href="https://fonts.google.com/specimen/Jost">Jost</a> fonts used under the SIL Open Font License 1.1.
 </p>
 
 <style>

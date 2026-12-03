@@ -23,7 +23,7 @@ Templates are data (`engine/thumbnail/template.ts`). One ships: **Classic**. All
 **Fitting:**
 - Title: one line, shrinking in 2 px steps from 148 down to 96 px until its right edge is ≤ 1060. If it still doesn't fit, it wraps at the space nearest the middle into two lines and the same search runs on the wider line; line 2's baseline stays at 598, line 1 sits `size × 0.95` above it. Never cut off.
 - Badge: input limited to **24** characters.
-- Subtitle: shrinks from 30 down to 20 px so it ends by x = 1060; the input refuses characters that would need less than 20 px.
+- Subtitle: shrinks from 30 down to 20 px so it ends by x = 1060; the input refuses characters that would need less than 20 px. Text that still doesn't fit (it bypassed the input, e.g. an old History record) is shortened with a visible `…`, never drawn into the corner.
 - An empty field removes its layer; no logo removes the logo layer.
 
 **Badge colour:** any colour (`#RRGGBB`), with swatches `#E63B2E` (default), `#FFD21F`, `#FF6B1A`, `#FF4FA3`, `#26FD75`, `#2ED8FF`, `#FFFFFF`.
@@ -78,7 +78,7 @@ The tool remembers its setup between visits (settings store, spec 11): `thumbs/t
 
 ## Fonts
 
-Anton and Jost (SIL Open Font License 1.1), self-hosted in `assets/fonts/` with their licences, loaded with `FontFace` before the first draw. No remote fonts; the CSP is unchanged.
+Anton and Jost (SIL Open Font License 1.1), self-hosted in `assets/fonts/` with their licences (from `google/fonts` at commit `a3ce071dcb9e6fee84b92523b8064a9eee8742ad`), loaded with `FontFace` before the first draw. No remote fonts; the CSP is unchanged.
 
 ## Testing
 
