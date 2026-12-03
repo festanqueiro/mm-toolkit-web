@@ -1,5 +1,8 @@
 /** Typed app settings with the desktop's exact key names (spec 11). */
 import type { ConflictPolicy } from "../engine/naming";
+import type { LogoMode } from "../engine/thumbnail/pixels";
+import type { StoredLogo } from "../engine/thumbnail/rules";
+import type { ThumbTemplate } from "../engine/thumbnail/template";
 import type { FileRef } from "../io/file-ref";
 import { dbEntries, dbSet } from "./db";
 
@@ -20,6 +23,15 @@ export type Settings = {
   "promo/effects_state": string | null;
   "clips/source": FileRef | null;
   "clips/output": FileRef | null;
+  "thumbs/title": string;
+  "thumbs/badge": string;
+  "thumbs/subtitle": string;
+  "thumbs/badge_colour": string;
+  "thumbs/boost": boolean;
+  "thumbs/logo_mode": LogoMode;
+  "thumbs/template": ThumbTemplate["id"];
+  /** The logo image itself (≤ 5 MB), so it comes back in every browser (spec 16). */
+  "thumbs/logo": StoredLogo | null;
   "web/zip_batches": boolean;
   "web/keep_output_copies": boolean;
   "web/wasm_large_inputs": boolean;
@@ -46,6 +58,14 @@ export const SETTING_DEFAULTS: Readonly<Settings> = Object.freeze({
   "promo/effects_state": null,
   "clips/source": null,
   "clips/output": null,
+  "thumbs/title": "",
+  "thumbs/badge": "",
+  "thumbs/subtitle": "",
+  "thumbs/badge_colour": "#E63B2E",
+  "thumbs/boost": true,
+  "thumbs/logo_mode": "original",
+  "thumbs/template": "classic",
+  "thumbs/logo": null,
   "web/zip_batches": true,
   "web/keep_output_copies": false,
   "web/wasm_large_inputs": false,
