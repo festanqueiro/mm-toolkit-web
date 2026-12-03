@@ -79,6 +79,8 @@ class ThumbnailState {
   logo = $state.raw<ThumbLogo | null>(null);
   logoStatus = $state.raw<Status | null>(null);
   logoNote = $state<string | null>(null);
+  /** The stored copy of the logo in use, when it was remembered; plain data so History can store it. */
+  private logoRemembered: StoredLogo | null = null;
 
   text = $state<ThumbText>({ title: "", badge: "", subtitle: "" });
   badgeColour = $state(DEFAULT_BADGE_COLOUR);
@@ -190,6 +192,7 @@ class ThumbnailState {
 
   async setLogo(file: File | null): Promise<void> {
     this.logoNote = null;
+    this.logoRemembered = null;
     if (!file) {
       this.logo = null;
       this.logoStatus = null;
@@ -204,33 +207,40 @@ class ThumbnailState {
     } catch {
       this.logo = null;
       this.logoStatus = { ok: false, message: THUMB_MESSAGES.logoBad };
+      await updateSetting("thumbs/logo", null);
       return;
     }
+    let saved: StoredLogo | null = null;
     const remembered = await rememberLogo(file, async (logo: StoredLogo) => {
       await saveSetting("thumbs/logo", logo);
       app.settings["thumbs/logo"] = logo;
+      saved = logo;
     });
+    this.logoRemembered = saved;
+    // A logo that can't be remembered must not let the previous one come back after a reload.
+    if (remembered !== "saved") await updateSetting("thumbs/logo", null);
     this.logoNote = remembered === "too-big" ? THUMB_MESSAGES.logoTooBig : remembered === "failed" ? THUMB_MESSAGES.logoNotStored : null;
   }
 
   /**
-   * Update a text field. The badge is capped at 24 characters; a subtitle that would need
-   * less than the 20 px floor (it would be shortened with "…") is refused. Returns the value kept.
+   * Update a text field. The badge is capped at 24 characters; a title or subtitle that can't fit
+   * even at its floor size (it would be shortened with "…") is refused. Returns the value kept.
    */
   setText(key: keyof ThumbText, value: string): string {
     let next = key === "badge" ? value.slice(0, BADGE_MAX) : value;
-    if (key === "subtitle" && this.fontsReady && this.subtitleTooLong(next)) next = this.text.subtitle;
+    if (key !== "badge" && this.fontsReady && this.tooLong(key, next)) next = this.text[key];
     this.text[key] = next;
     void updateSetting(TEXT_KEYS[key], next);
     return next;
   }
 
   private measureCtx: CanvasRenderingContext2D | null = null;
-  private subtitleTooLong(subtitle: string): boolean {
+  private tooLong(key: "title" | "subtitle", value: string): boolean {
     this.measureCtx ??= document.createElement("canvas").getContext("2d");
     if (!this.measureCtx) return false;
-    const layout = layoutThumbnail(TEMPLATES[this.template], { ...$state.snapshot(this.text), subtitle }, null, canvasMeasure(this.measureCtx));
-    return !!layout.subtitle && layout.subtitle.text.endsWith("…") && !subtitle.trim().endsWith("…");
+    const layout = layoutThumbnail(TEMPLATES[this.template], { ...$state.snapshot(this.text), [key]: value }, null, canvasMeasure(this.measureCtx));
+    const drawn = key === "title" ? (layout.title?.lines ?? []) : layout.subtitle ? [layout.subtitle.text] : [];
+    return drawn.some((line) => line.endsWith("…")) && !value.trim().endsWith("…");
   }
 
   setBadgeColour(value: string): void {
@@ -277,6 +287,7 @@ class ThumbnailState {
       const image = await decodeLogo(new Blob([stored.bytes], { type: stored.type }));
       if (token !== this.logoToken) return;
       this.logo = { name: stored.name, image };
+      this.logoRemembered = $state.snapshot(stored) as StoredLogo;
       this.logoStatus = { ok: true, message: THUMB_MESSAGES.logoReady };
     } catch {
       if (token === this.logoToken) this.logo = null;
@@ -357,7 +368,6 @@ class ThumbnailState {
 
       const ref = await ThumbnailState.write(await ThumbnailState.sinkFor(handle, jobId), encoded.blob, requested, s["general/conflict_policy"]);
       const outputs: OutputRef[] = ref ? [ref] : [];
-      const remembered = s["thumbs/logo"];
       const record: ThumbRecord = {
         id: jobId,
         tool: "thumbnail",
@@ -369,8 +379,8 @@ class ThumbnailState {
         badgeColour: scene.badgeColour,
         boost: scene.boost,
         logoMode: scene.logoMode,
-        // The stored copy is the logo in use whenever it was remembered (≤ 5 MB).
-        logo: remembered && this.logo?.name === remembered.name ? remembered : null,
+        // The stored copy of the logo in use, when it was remembered (≤ 5 MB).
+        logo: this.logo ? this.logoRemembered : null,
         frame: { time: this.time, ...scene.crop },
         outputs: historyOutputs(outputs),
       };

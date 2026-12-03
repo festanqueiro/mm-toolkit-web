@@ -95,6 +95,20 @@ describe("title", () => {
     for (const b of l.title!.boxes) expect(b.x + b.w).toBeLessThanOrEqual(1060);
   });
 
+  it("a title too long even at 96 px on two lines is shortened with an ellipsis, never past x = 1060", () => {
+    for (const title of ["Supercalifragilisticexpialidociously Longword", "Supercalifragilisticexpialidociouslylongwordwithoutanyspaces", "A b2b B b2b C b2b D b2b E b2b F b2b G b2b H b2b I b2b J b2b K"]) {
+      const l = layoutThumbnail(CLASSIC, { ...empty, title }, null, fake);
+      expect(l.title!.size).toBe(96);
+      expect(l.title!.lines.some((line) => line.endsWith("…")), title).toBe(true);
+      for (const b of l.title!.boxes) expect(b.x + b.w, title).toBeLessThanOrEqual(1060);
+    }
+  });
+
+  it("a title that fits keeps every character", () => {
+    const l = layoutThumbnail(CLASSIC, { ...empty, title: "Tender Pressure with Alberta Balsam Live" }, null, fake);
+    expect(l.title!.lines.some((line) => line.endsWith("…"))).toBe(false);
+  });
+
   it("a medium title shrinks on one line before wrapping", () => {
     const l = layoutThumbnail(CLASSIC, { ...empty, title: "Morgane McGee b2b" }, null, fake);
     expect(l.title!.lines).toHaveLength(1);

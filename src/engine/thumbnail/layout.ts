@@ -69,6 +69,13 @@ function layoutTitle(t: ThumbTemplate, raw: string, measure: Measure): Layout["t
       size = fitSize(slot, widest, slot.x, slot.maxRight, slot.minSize, 2, measure);
     }
   }
+  // Last resort, at the floor size: shorten an overflowing line with a visible "…" (the UI refuses such input).
+  lines = lines.map((line) => {
+    if (fits(line, size)) return line;
+    let keep = line.length - 1;
+    while (keep > 0 && !fits(`${line.slice(0, keep).trimEnd()}…`, size)) keep--;
+    return `${line.slice(0, keep).trimEnd()}…`;
+  });
   const baselines = lines.length === 1 ? [slot.baseline] : [slot.baseline - size * slot.lineGap, slot.baseline];
   const boxes = lines.map((line, i) => inkBox(measure(line, fontString(slot, size)), slot.x, baselines[i]!));
   return { lines, size, baselines, boxes };

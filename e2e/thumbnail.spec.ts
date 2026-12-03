@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { mockFolderPicker, opfsFile, waitForStored } from "./helpers";
+import { historyRecords, mockFolderPicker, opfsFile, waitForStored } from "./helpers";
 
 const media = (name: string) => fileURLToPath(new URL(`../fixtures/media/${name}`, import.meta.url));
 
@@ -181,5 +181,73 @@ test.describe("YouTube Thumbnail Generator export", () => {
     await expect(page.getByTestId("source-status")).toHaveText("✓ Video ready.");
     await expect(page.getByTestId("frame-time")).toHaveText("00:00:02");
     await expect(page.getByLabel("Zoom")).toHaveValue("150");
+  });
+});
+
+/** A valid 24-bit BMP bigger than the 5 MB remember limit (1600×1100 ≈ 5.3 MB). */
+function bigBmp(): Buffer {
+  const w = 1600;
+  const h = 1100;
+  const data = w * h * 3;
+  const b = Buffer.alloc(54 + data, 0x80);
+  b.write("BM", 0);
+  b.writeUInt32LE(54 + data, 2);
+  b.writeUInt32LE(0, 6);
+  b.writeUInt32LE(54, 10);
+  b.writeUInt32LE(40, 14);
+  b.writeInt32LE(w, 18);
+  b.writeInt32LE(h, 22);
+  b.writeUInt16LE(1, 26);
+  b.writeUInt16LE(24, 28);
+  b.writeUInt32LE(0, 30);
+  b.writeUInt32LE(data, 34);
+  b.writeUInt32LE(0, 38);
+  b.writeUInt32LE(0, 42);
+  b.writeUInt32LE(0, 46);
+  b.writeUInt32LE(0, 50);
+  return b;
+}
+
+test.describe("YouTube Thumbnail Generator logo memory", () => {
+  test("a remembered logo goes into History and Load Job brings it back", async ({ page, browserName }) => {
+    await openTool(page, browserName);
+    await pick(page, "Logo", media("visual-320x240.png"));
+    await expect(page.getByTestId("logo-status")).toHaveText("✓ Logo ready.");
+    await pick(page, "Source", media(SOURCE));
+    await expect(page.getByTestId("source-status")).toHaveText("✓ Video ready.");
+    await page.getByLabel("Title", { exact: true }).fill("With Logo");
+    await exportThumb(page, browserName);
+    await expect.poll(async () => (await historyRecords(page)).length).toBe(1);
+    const [record] = await historyRecords(page);
+    expect((record as { logo?: { name?: string } }).logo?.name).toBe("visual-320x240.png");
+    await page.getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByTestId("logo-status")).toHaveCount(0);
+    await page.goto("/#/history");
+    await page.getByRole("button", { name: "Load Job" }).click();
+    await expect(page).toHaveURL(/#\/thumbnail$/);
+    await expect(page.getByTestId("logo-status")).toHaveText("✓ Logo ready.");
+  });
+
+  test("a logo too big to remember is not replaced by the previous one after a reload", async ({ page }) => {
+    await page.goto("/#/thumbnail");
+    await pick(page, "Logo", media("visual-320x240.png"));
+    await expect(page.getByTestId("logo-status")).toHaveText("✓ Logo ready.");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("region", { name: "Logo" }).getByRole("button", { name: "Choose…" }).click();
+    await (await chooser).setFiles({ name: "big-logo.bmp", mimeType: "image/bmp", buffer: bigBmp() });
+    await expect(page.getByTestId("logo-status")).toHaveText("✓ Logo ready.");
+    await expect(page.getByTestId("logo-note")).toHaveText("This logo is too big to remember (max 5 MB). It works until you close the page.");
+    await waitForStored(page, "thumbs/logo", null);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("YouTube Thumbnail Generator");
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("logo-status")).toHaveCount(0);
+  });
+
+  test("the title refuses text that can't fit even on two lines", async ({ page }) => {
+    await page.goto("/#/thumbnail");
+    await page.getByLabel("Title", { exact: true }).fill("Artist");
+    await page.getByLabel("Title", { exact: true }).fill("W".repeat(120));
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Artist");
   });
 });
