@@ -24,6 +24,7 @@ export const THUMB_MESSAGES = {
   readingFrame: "Reading frame…",
   saving: (name: string) => `Saving ${name}…`,
   saved: (name: string) => `Saved ${name}`,
+  skipped: (name: string) => `Skipped ${name}: a file with that name already exists.`,
   tooBig: "The thumbnail is over YouTube's 2 MB limit even at the lowest quality.",
 } as const;
 

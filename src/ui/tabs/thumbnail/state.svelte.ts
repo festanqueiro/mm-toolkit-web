@@ -6,11 +6,20 @@
 import { canvasMeasure, renderThumbnail, type Drawable, type ThumbScene } from "../../../engine/thumbnail/render";
 import { layoutThumbnail, normaliseHex, type Crop, type ThumbText } from "../../../engine/thumbnail/layout";
 import type { LogoMode } from "../../../engine/thumbnail/pixels";
-import { BADGE_MAX, rememberLogo, THUMB_MESSAGES, type StoredLogo } from "../../../engine/thumbnail/rules";
+import { encodeUnderLimit } from "../../../engine/thumbnail/encode";
+import { BADGE_MAX, parseThumbRecord, rememberLogo, sameSource, THUMB_MESSAGES, thumbnailName, type SourceIdentity, type StoredLogo, type ThumbRecord } from "../../../engine/thumbnail/rules";
 import { DEFAULT_BADGE_COLOUR, TEMPLATES, THUMB_H, THUMB_W, type ThumbTemplate } from "../../../engine/thumbnail/template";
 import { FrameReader } from "../../../io/video-frame";
 import { saveSetting } from "../../../storage/settings";
-import type { AvailableOutput } from "../../../io/history-outputs";
+import { deliverStaged } from "../../../io/deliver";
+import type { FileRef } from "../../../io/file-ref";
+import { isFolderRef, type AvailableOutput } from "../../../io/history-outputs";
+import { prepareStaging } from "../../../io/retention";
+import { createStagingSink, DirectorySink, MemorySink, type OutputRef, type OutputSink } from "../../../io/sink";
+import { addHistory, historyId, localTimestamp } from "../../../storage/history";
+import { jobRecorded } from "../../history.svelte";
+import { historyOutputs, notifyFinished } from "../../job-runner";
+import { jobResults, savedToLabel } from "../../job-results";
 import { OutputFolder } from "../../output-folder.svelte";
 import { app, updateSetting } from "../../state.svelte";
 import { loadThumbFonts } from "./fonts";
@@ -122,6 +131,13 @@ class ThumbnailState {
       return;
     }
     this.pendingSource = null;
+    let start = at;
+    const restoring = this.pendingFrame;
+    this.pendingFrame = null;
+    if (restoring) {
+      start = restoring.time;
+      if (sameSource(restoring.source, file)) this.crop = restoring.crop;
+    }
     this.source = { file, ok: false, message: "", checking: true };
     try {
       const reader = await FrameReader.open(file);
@@ -130,7 +146,7 @@ class ThumbnailState {
       this.duration = reader.duration;
       this.frameStep = reader.frameStep;
       this.source = { file, ok: true, message: THUMB_MESSAGES.sourceReady, checking: false };
-      await this.seek(at <= reader.duration ? at : 0);
+      await this.seek(start <= reader.duration ? start : 0);
     } catch {
       if (token === this.token) this.source = { file, ok: false, message: THUMB_MESSAGES.sourceBad, checking: false };
     }
@@ -172,6 +188,7 @@ class ThumbnailState {
       await updateSetting("thumbs/logo", null);
       return;
     }
+    this.logoToken++;
     try {
       const image = await decodeLogo(file);
       this.logo = { name: file.name, image };
@@ -243,13 +260,18 @@ class ThumbnailState {
     );
   }
 
+  private logoToken = 0;
+  /** Decode a stored logo; only the latest request (remembered setup vs. Load Job) wins. */
   protected async restoreLogo(stored: StoredLogo | null): Promise<void> {
+    const token = ++this.logoToken;
     if (!stored) return;
     try {
-      this.logo = { name: stored.name, image: await decodeLogo(new Blob([stored.bytes], { type: stored.type })) };
+      const image = await decodeLogo(new Blob([stored.bytes], { type: stored.type }));
+      if (token !== this.logoToken) return;
+      this.logo = { name: stored.name, image };
       this.logoStatus = { ok: true, message: THUMB_MESSAGES.logoReady };
     } catch {
-      this.logo = null;
+      if (token === this.logoToken) this.logo = null;
     }
   }
 
@@ -265,8 +287,127 @@ class ThumbnailState {
     void this.setSource(null);
   }
 
-  /** Implemented with History in the next step (spec 16 "Output"). */
-  async exportThumbnail(): Promise<void> {}
+  /** Load Job asks for this video again; when the same file comes back, the frame and crop return too. */
+  private pendingFrame: { source: SourceIdentity | null; time: number; crop: Crop } | null = null;
+
+  /** Encode a canvas as JPEG (`toBlob` is on every browser's HTMLCanvasElement). */
+  private static jpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+    return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("This browser could not encode the JPEG."))), "image/jpeg", quality));
+  }
+
+  /** A folder (Tier 1) or private staging, else memory (e.g. private browsing without OPFS). */
+  private static async sinkFor(handle: FileSystemDirectoryHandle | null, jobId: string): Promise<OutputSink> {
+    if (handle) return new DirectorySink(handle);
+    try {
+      return await createStagingSink(jobId);
+    } catch {
+      return new MemorySink();
+    }
+  }
+
+  /** Write one blob through the sink; staging that can't be written here (older Safari) falls back to memory. */
+  private static async write(sink: OutputSink, blob: Blob, requested: string, policy: Parameters<OutputSink["resolveName"]>[1]): Promise<OutputRef | null> {
+    const name = await sink.resolveName(requested, policy);
+    if (!name) return null;
+    try {
+      await blob.stream().pipeTo(await sink.create(name));
+      return await sink.complete(name);
+    } catch (error) {
+      if (sink.kind !== "staged") throw error;
+      await sink.remove(name).catch(() => {});
+      return ThumbnailState.write(new MemorySink(), blob, requested, policy);
+    }
+  }
+
+  async exportThumbnail(): Promise<void> {
+    const source = this.source;
+    if (this.running || !source?.ok || !this.reader) return;
+    this.running = true;
+    this.failure = null;
+    this.warnings = [];
+    this.results = [];
+    this.lastJobId = null;
+    this.progress = { percent: 10, status: THUMB_MESSAGES.readingFrame };
+    const s = app.settings;
+    const jobId = historyId();
+    const tier1 = !!app.capabilities?.directoryPicker;
+    await prepareStaging(s["web/keep_output_copies"]).catch(() => {});
+    try {
+      const handle = tier1 ? await this.folder.current() : null;
+      if (tier1 && !handle) throw new Error("Choose a writable export folder.");
+      await loadThumbFonts();
+      const frame = await this.exportFrame();
+      const canvas = document.createElement("canvas");
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      const scene = { ...this.scene, frame };
+      renderThumbnail(canvas.getContext("2d")!, scene);
+      const requested = thumbnailName(source.file.name);
+      this.progress = { percent: 50, status: THUMB_MESSAGES.saving(requested) };
+      const encoded = await encodeUnderLimit((q) => ThumbnailState.jpeg(canvas, q));
+      if (!encoded.fits) this.warnings = [THUMB_MESSAGES.tooBig];
+
+      const ref = await ThumbnailState.write(await ThumbnailState.sinkFor(handle, jobId), encoded.blob, requested, s["general/conflict_policy"]);
+      const outputs: OutputRef[] = ref ? [ref] : [];
+      const remembered = s["thumbs/logo"];
+      const record: ThumbRecord = {
+        id: jobId,
+        tool: "thumbnail",
+        created: localTimestamp(),
+        source: { name: source.file.name, size: source.file.size, lastModified: source.file.lastModified },
+        output: handle ? ($state.snapshot(this.folder.ref) as FileRef | null) : { name: "Downloads" },
+        template: scene.template.id,
+        text: scene.text,
+        badgeColour: scene.badgeColour,
+        boost: scene.boost,
+        logoMode: scene.logoMode,
+        // The stored copy is the logo in use whenever it was remembered (≤ 5 MB).
+        logo: remembered && this.logo?.name === remembered.name ? remembered : null,
+        frame: { time: this.time, ...scene.crop },
+        outputs: historyOutputs(outputs),
+      };
+      if (!handle && outputs.length) await deliverStaged(outputs, { zip: false, tool: "YouTube Thumbnail Generator" });
+      try {
+        await addHistory(record);
+        this.lastJobId = jobId;
+        jobRecorded(jobId);
+      } catch {
+        // History is best effort.
+      }
+      this.results = await jobResults(outputs, record).catch(() => []);
+      this.savedTo = savedToLabel(!!handle, this.folder.ref?.name);
+      this.progress = { percent: 100, status: ref ? THUMB_MESSAGES.saved(ref.name) : THUMB_MESSAGES.skipped(requested) };
+      if (ref) notifyFinished("Thumbnail", 1);
+    } catch (error) {
+      const err = error as Error & { details?: string };
+      this.failure = { message: err.message, details: err.details ?? err.stack ?? "" };
+      this.progress = null;
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /** Load Job (spec 16): the setup now; the frame and crop once the same video is re-selected. */
+  loadFromHistory(record: Record<string, unknown>): void {
+    if (this.running) return;
+    this.restore();
+    this.clear();
+    const r = parseThumbRecord(record);
+    if (r.template) this.template = r.template;
+    if (r.text) for (const key of ["title", "badge", "subtitle"] as const) this.setText(key, r.text[key]);
+    if (r.badgeColour) this.setBadgeColour(r.badgeColour);
+    if (r.boost !== undefined) this.setBoost(r.boost);
+    if (r.logoMode) this.setLogoMode(r.logoMode);
+    if (r.logo) {
+      void this.restoreLogo(r.logo);
+      void updateSetting("thumbs/logo", r.logo);
+    }
+    if (isFolderRef(record.output)) void this.folder.set(record.output);
+    const src = record.source as Partial<SourceIdentity> | null | undefined;
+    const source = src && typeof src.name === "string" && typeof src.size === "number" && typeof src.lastModified === "number" ? (src as SourceIdentity) : null;
+    this.pendingFrame = r.frame ? { source, time: r.frame.time, crop: { zoom: r.frame.zoom, panX: r.frame.panX, panY: r.frame.panY } } : null;
+    this.pendingSource = source?.name ?? null;
+  }
 }
 
 export const thumbnail = new ThumbnailState();
