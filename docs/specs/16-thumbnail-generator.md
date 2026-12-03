@@ -13,7 +13,7 @@ Templates are data (`engine/thumbnail/template.ts`). One ships: **Classic**. All
 | Photo | The framed source covering the whole frame (cover crop, see Framing). **Boost colours** (default on): saturation ×1.25, then sigmoidal contrast 3 at 50 % (ImageMagick `-sigmoidal-contrast 3x50%`). |
 | Bottom shade | Vertical gradient, transparent at y = 330 → black at y = 720. |
 | Left shade | Black with alpha `0.55 × (1 − x/1280) × max(0, (y/720 − 0.35) × 1.6)`. |
-| Logo | Top-left at (40, 36), height 58 px, width from the aspect ratio, capped at 512 px (height then shrinks to keep the ratio). Drop shadow black 70 %, blur 6 px. Colour mode **Original / White / Black** (recolours RGB, keeps alpha). |
+| Logo | Transparent padding is trimmed on load (pixels with alpha < 8). Top-left at (40, 36), height 58 px, width from the aspect ratio, capped at 512 px (height then shrinks to keep the ratio). Drop shadow black 70 %, blur 6 px. Colour mode **Original / White / Black** (recolours RGB, keeps alpha). |
 | Title | **Anton**, uppercase, white, x = 42, baseline 598, 148 px, with a black copy offset (+6, +6) behind it. |
 | Badge | **Jost** 700, 30 px, uppercase. Box = the text's **ink bounds + 14 px on every side**, top-left (44, 622). Text black when the fill's relative luminance is above 0.25, else white (keeps white on red, black on yellow, pink, orange, green, cyan and white). |
 | Subtitle | **Jost** 400, 30 px, uppercase, white; starts 18 px right of the badge (at x = 44 with no badge), vertically centred on the badge row. |
@@ -85,3 +85,4 @@ Anton and Jost (SIL Open Font License 1.1), self-hosted in `assets/fonts/` with 
 - Unit (Node): layout (badge padding, subtitle placement and fitting, title fit/wrap, corner rule, empty scene, logo cap, contrast pick, hex parsing, cover crop and clamping), pixels (boost, recolour), JPEG ladder, rules (naming, logo remembering, lenient record parsing, source identity).
 - Browser (Vitest, three engines): the renderer (fonts loaded, badge colour and padding measured in pixels, corner stays clear, empty scene) and the frame reader (native size, never reads the whole file, rejects non-video, latest-frame-only scrubbing).
 - e2e: the tab end to end, export (folder and download), remembered setup after reload, Load Job, exported image vs. preview.
+- Manual check (2026-12-03, Chromium, production build) with a real 9 GB, 61-minute 1080p H.264 recording: open 0.2–0.3 s, jump to 6:30 in 0.13 s and to 45:00 in 0.08 s, export 0.25–0.27 s → 1280×720 JPG of ~170 KB. It caught a 4000×4000 logo whose transparent padding made the wordmark tiny, hence the trim.

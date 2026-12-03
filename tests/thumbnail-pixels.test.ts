@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeUnderLimit, JPEG_LADDER } from "../src/engine/thumbnail/encode";
-import { boostPixels, recolourLogo } from "../src/engine/thumbnail/pixels";
+import { boostPixels, opaqueBounds, recolourLogo } from "../src/engine/thumbnail/pixels";
 
 const px = (...values: number[]) => new Uint8ClampedArray(values);
 
@@ -78,5 +78,28 @@ describe("encodeUnderLimit", () => {
   it("encode reports when even the lowest quality is too big", async () => {
     const r = await encodeUnderLimit(async () => sized(3 * MB));
     expect(r).toMatchObject({ quality: 0.5, fits: false });
+  });
+});
+
+describe("opaqueBounds", () => {
+  const image = (w: number, h: number, opaque: (x: number, y: number) => number) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[(y * w + x) * 4 + 3] = opaque(x, y);
+    return data;
+  };
+
+  it("finds the visible part of a padded logo", () => {
+    const data = image(10, 10, (x, y) => (x >= 4 && x < 7 && y >= 5 && y < 7 ? 255 : 0));
+    expect(opaqueBounds(data, 10, 10)).toEqual({ x: 4, y: 5, w: 3, h: 2 });
+  });
+
+  it("ignores near-invisible pixels (alpha below 8)", () => {
+    const data = image(10, 10, (x, y) => (x === 2 && y === 2 ? 255 : 5));
+    expect(opaqueBounds(data, 10, 10)).toEqual({ x: 2, y: 2, w: 1, h: 1 });
+  });
+
+  it("keeps an opaque image whole and reports an empty one", () => {
+    expect(opaqueBounds(image(4, 3, () => 255), 4, 3)).toEqual({ x: 0, y: 0, w: 4, h: 3 });
+    expect(opaqueBounds(image(4, 3, () => 0), 4, 3)).toBeNull();
   });
 });

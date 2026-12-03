@@ -5,7 +5,7 @@
  */
 import { canvasMeasure, renderThumbnail, type Drawable, type ThumbScene } from "../../../engine/thumbnail/render";
 import { layoutThumbnail, normaliseHex, type Crop, type ThumbText } from "../../../engine/thumbnail/layout";
-import type { LogoMode } from "../../../engine/thumbnail/pixels";
+import { opaqueBounds, type LogoMode } from "../../../engine/thumbnail/pixels";
 import { encodeUnderLimit } from "../../../engine/thumbnail/encode";
 import { BADGE_MAX, parseThumbRecord, rememberLogo, sameSource, THUMB_MESSAGES, thumbnailName, type SourceIdentity, type StoredLogo, type ThumbRecord } from "../../../engine/thumbnail/rules";
 import { DEFAULT_BADGE_COLOUR, TEMPLATES, THUMB_H, THUMB_W, type ThumbTemplate } from "../../../engine/thumbnail/template";
@@ -40,8 +40,16 @@ export async function decodeLogo(blob: Blob): Promise<Drawable> {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext("2d")!.drawImage(img, 0, 0, width, height);
-    return canvas;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, width, height);
+    // Trim transparent padding so the visible logo gets the template's size.
+    const box = opaqueBounds(ctx.getImageData(0, 0, width, height).data, width, height);
+    if (!box || (box.w === width && box.h === height)) return canvas;
+    const trimmed = document.createElement("canvas");
+    trimmed.width = box.w;
+    trimmed.height = box.h;
+    trimmed.getContext("2d")!.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    return trimmed;
   } finally {
     URL.revokeObjectURL(url);
   }

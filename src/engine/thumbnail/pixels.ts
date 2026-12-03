@@ -40,3 +40,24 @@ export function recolourLogo(rgba: Uint8ClampedArray, mode: LogoMode): void {
     rgba[i + 2] = v;
   }
 }
+
+/**
+ * The bounding box of a logo's visible pixels (alpha ≥ 8), so transparent padding (common in
+ * square exports) doesn't shrink the logo. Null when nothing is visible.
+ */
+export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: number): { x: number; y: number; w: number; h: number } | null {
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3]! < 8) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
