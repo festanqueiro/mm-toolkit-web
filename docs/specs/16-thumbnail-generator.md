@@ -15,7 +15,7 @@ Templates are data (`engine/thumbnail/template.ts`). One ships: **Classic**. All
 | Left shade | Black with alpha `0.55 × (1 − x/1280) × max(0, (y/720 − 0.35) × 1.6)`. |
 | Logo | Top-left at (40, 36), height 58 px, width from the aspect ratio, capped at 512 px (height then shrinks to keep the ratio). Drop shadow black 70 %, blur 6 px. Colour mode **Original / White / Black** (recolours RGB, keeps alpha). |
 | Title | **Anton**, uppercase, white, x = 42, baseline 598, 148 px, with a black copy offset (+6, +6) behind it. |
-| Badge | **Jost** 700, 30 px, uppercase. Box = the text's **ink bounds + 14 px on every side**, top-left (44, 622). Text black or white, whichever contrasts more with the fill (WCAG luminance). |
+| Badge | **Jost** 700, 30 px, uppercase. Box = the text's **ink bounds + 14 px on every side**, top-left (44, 622). Text black when the fill's relative luminance is above 0.25, else white (keeps white on red, black on yellow, pink, orange, green, cyan and white). |
 | Subtitle | **Jost** 400, 30 px, uppercase, white; starts 18 px right of the badge (at x = 44 with no badge), vertically centred on the badge row. |
 
 **Corner rule:** no text or logo box may enter **x ≥ 1080, y ≥ 640** (YouTube's video-length label). The shades are exempt.
